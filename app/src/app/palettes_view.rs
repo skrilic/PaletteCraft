@@ -3,7 +3,7 @@
 use super::*;
 use crate::colour::from_hex;
 use crate::km::Lighten;
-use crate::palette::Paint;
+use crate::palette::{EXPORT_FILE_NAME, Paint};
 use crate::ui::{ACCENT, ACCENT_DIM, PANEL2, rrect, swatch};
 
 impl App {
@@ -96,6 +96,24 @@ impl App {
                 self.new_palette(*m);
             }
         }
+        y += 36.0;
+        // all palettes and the artist's own colours as one file, to take to another device
+        ui.text("All palettes and your colours, as a file:", x, y + 14.0, 13.0, MUTED);
+        y += 22.0;
+        let half = bw / 2.0 - 3.0;
+        if ui.button("export_palettes", Rect::new(x, y, half, 28.0), "Export...") {
+            self.export_palettes();
+        }
+        if ui.button("import_palettes", Rect::new(x + half + 6.0, y, half, 28.0), "Import...") {
+            self.import_palettes();
+        }
+        ui.tooltip("import_palettes_tip", Rect::new(x + half + 6.0, y, half, 28.0), || {
+            vec![
+                ("Adds the palettes and colours of an exported file.".to_string(), TEXT),
+                ("Nothing is replaced: one already here is left out,".to_string(), MUTED),
+                ("one whose name is taken comes in as \"Name (2)\".".to_string(), MUTED),
+            ]
+        });
         y += 44.0;
         let Some(pi) = self.edit_palette.filter(|&i| i < self.store.palettes.len()) else { return y };
         draw_line(x, y, x + bw, y, 1.0, BORDER);
@@ -652,6 +670,85 @@ impl App {
         }
         list.y + list.h
     }
+
+    /// "Export...": all palettes and own library colours as a JSON file (desktop: a save
+    /// dialog; web: a download).
+    fn export_palettes(&mut self) {
+        let text = self.store.export_json();
+        let what = format!("{} and {}", count(self.store.palettes.len(), "palette"), count(self.store.library.len(), "colour"));
+        #[cfg(target_arch = "wasm32")]
+        {
+            crate::web::save_file(EXPORT_FILE_NAME, "application/json", text.as_bytes());
+            self.say(format!("Saved \"{EXPORT_FILE_NAME}\" ({what})"));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let mut dialog = rfd::FileDialog::new()
+                .set_title("Export palettes")
+                .add_filter("PaletteCraft palettes", &["json"])
+                .set_file_name(EXPORT_FILE_NAME);
+            if let Some(dir) = &self.last_export_dir {
+                dialog = dialog.set_directory(dir);
+            }
+            let Some(mut path) = dialog.save_file() else { return };
+            if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("json")) {
+                let mut s = path.into_os_string();
+                s.push(".json");
+                path = s.into();
+            }
+            match std::fs::write(&path, text) {
+                Ok(()) => {
+                    self.last_export_dir = path.parent().map(|p| p.to_path_buf());
+                    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                    self.say(format!("Saved \"{name}\" ({what})"));
+                }
+                Err(e) => self.say(format!("Could not save the palettes: {e}")),
+            }
+        }
+    }
+
+    /// "Import...": chooses an exported file (web: its text arrives a few frames later
+    /// through `web::take_palettes`) and adds what it holds.
+    fn import_palettes(&mut self) {
+        #[cfg(target_arch = "wasm32")]
+        crate::web::open_palettes();
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let mut dialog = rfd::FileDialog::new().set_title("Import palettes").add_filter("PaletteCraft palettes", &["json"]);
+            if let Some(dir) = &self.last_export_dir {
+                dialog = dialog.set_directory(dir);
+            }
+            let Some(path) = dialog.pick_file() else { return };
+            match std::fs::read_to_string(&path) {
+                Ok(text) => self.import_palettes_text(&text),
+                Err(e) => self.say(format!("Could not read that file: {e}")),
+            }
+        }
+    }
+
+    /// Adds the palettes and colours of an exported file's text, and says what came in.
+    pub fn import_palettes_text(&mut self, text: &str) {
+        match self.store.import_json(text) {
+            Ok(done) if done.palettes + done.colours == 0 => {
+                self.say("Nothing new: those palettes and colours are already here");
+            }
+            Ok(done) => {
+                self.palettes_changed();
+                self.select_medium(self.medium);
+                let mut msg = format!("Imported {} and {}", count(done.palettes, "palette"), count(done.colours, "colour"));
+                if done.same > 0 {
+                    msg += &format!(" ({} already here)", done.same);
+                }
+                self.say(msg);
+            }
+            Err(e) => self.say(format!("Could not import: {e}")),
+        }
+    }
+}
+
+/// "1 palette", "3 palettes".
+fn count(n: usize, what: &str) -> String {
+    if n == 1 { format!("1 {what}") } else { format!("{n} {what}s") }
 }
 
 /// Transparent / Half-transparent / Opaque choice; true when changed.

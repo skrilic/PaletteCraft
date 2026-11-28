@@ -231,6 +231,10 @@ async fn run(args: Args) {
                 app.open_bytes(&name, &bytes);
                 app.screen = app::Screen::Painting;
             }
+            #[cfg(target_arch = "wasm32")]
+            if let Some(text) = web::take_palettes() {
+                app.import_palettes_text(&text);
+            }
             Input::from_system()
         };
         ui.begin(input, get_frame_time());

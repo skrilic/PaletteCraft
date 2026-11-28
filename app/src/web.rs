@@ -2,7 +2,7 @@
 //! data and checking for updates, implemented in `web/palettecraft.js` (a miniquad plugin).
 
 /// Must equal `version` in web/palettecraft.js; miniquad logs a mismatch in the console.
-const PLUGIN_VERSION: u32 = 6;
+const PLUGIN_VERSION: u32 = 7;
 
 #[link(wasm_import_module = "env")]
 unsafe extern "C" {
@@ -38,6 +38,9 @@ unsafe extern "C" {
     fn pc_picture_store(key: *const u8, key_len: usize, data: *const u8, data_len: usize);
     fn pc_pictures_keep(keys: *const u8, keys_len: usize);
     fn pc_picture_load(key: *const u8, key_len: usize, name: *const u8, name_len: usize);
+    fn pc_open_palettes();
+    fn pc_palettes_len() -> i32;
+    fn pc_palettes_take(out: *mut u8);
 }
 
 /// Read by miniquad's plugin loader to check that web/palettecraft.js matches this build.
@@ -87,6 +90,23 @@ pub fn keep_pictures(keys: &[String]) {
 /// bytes when the browser no longer has it.
 pub fn load_picture(key: &str, name: &str) {
     unsafe { pc_picture_load(key.as_ptr(), key.len(), name.as_ptr(), name.len()) }
+}
+
+/// Shows the browser's file chooser for a palettes file ("Import palettes..."); its text
+/// arrives later through `take_palettes`.
+pub fn open_palettes() {
+    unsafe { pc_open_palettes() }
+}
+
+/// The text of the file chosen with `open_palettes`, once the browser has read it.
+pub fn take_palettes() -> Option<String> {
+    let len = unsafe { pc_palettes_len() };
+    if len < 0 {
+        return None;
+    }
+    let mut out = vec![0u8; len as usize];
+    unsafe { pc_palettes_take(out.as_mut_ptr()) };
+    Some(String::from_utf8_lossy(&out).into_owned())
 }
 
 /// Hands `data` to the browser as a download named `name`.

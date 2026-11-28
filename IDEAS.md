@@ -7,25 +7,18 @@ today and what is still open for triage.
 
 A × on each row of the recent menu removes the picture and its settings (see CHANGELOG).
 
-## 2. Export and import palettes and default settings
+## 2. Export and import palettes and default settings – done
 
-Today palettes live in `palettes.json` (desktop) or browser storage (web app), with no way
-to move them between devices, or between the desktop app and the web app. A newly opened
-picture starts with fixed defaults (5 value levels, 8 colour levels, the app's default
-medium); a picture from the recent list gets its own saved settings back.
+Triaged on 29 November 2026. *Export...* / *Import...* on the Palettes screen move all
+palettes and the user's own colours as one JSON file; import only adds (identical ones are
+skipped, a taken name gets " (2)"). Instead of a separate "default settings" control, the
+app starts with the settings used last (see CHANGELOG).
 
-Proposed:
-- Export and import the user's palettes as a JSON file.
-- User-chosen defaults for a picture without saved settings: medium (watercolour,
-  acrylic, oil), value levels, colour levels; possibly also the palette, overlay, etc.
+## 3. Canvas (support) size and crop to its proportions – later
 
-Open for triage:
-- One file for palettes and defaults, or separate files.
-- On import: replace, or merge (what happens to palettes with the same name).
-- Where the defaults are set: a "Use as default" button on the current settings, or a
-  separate settings section.
-
-## 3. Canvas (support) size and crop to its proportions
+Triaged on 29 November 2026: waits. Simplest step when it comes back: add the missing common
+ratios (A paper 1:√2, 5:7, 11:14) and a portrait/landscape swap; a size in cm only if a grid
+in real units is wanted too.
 
 Today *Crop...* offers fixed aspect ratios (Free, 1:1, 4:5, 3:4, 2:3, 5:4, 4:3, 3:2,
 16:9). Proposed: enter the size of the canvas or paper (width × height, e.g. in cm), and
@@ -37,7 +30,12 @@ Open for triage:
   a grid over the picture in real units.
 - Portrait/landscape: swap width and height with one tap.
 
-## 4. Historical and well-known palettes
+## 4. Historical and well-known palettes – later
+
+Triaged on 29 November 2026: waits. Zorn, Apelles and three primaries can be built from the
+current library (Cadmium Red Light for vermilion, Titanium White for lead white, Venetian
+Red for red earth); Caravaggio and Velázquez need pigments it lacks (azurite, smalt,
+lead-tin yellow).
 
 Proposed: ready-made palettes to choose from, besides the user's own, for example:
 - Zorn palette (yellow ochre, vermilion / cadmium red, ivory black, white),

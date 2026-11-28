@@ -80,6 +80,30 @@
         return input;
     }
 
+    // ---------- import palettes ----------
+
+    // "Import palettes..." chooses a JSON file; its text waits here until the app takes it.
+    let paletteInput = null;
+    let paletteText = null; // Uint8Array until the app takes it
+
+    function paletteChooser() {
+        if (paletteInput == null) {
+            paletteInput = document.createElement("input");
+            paletteInput.type = "file";
+            paletteInput.accept = ".json,application/json";
+            paletteInput.className = "pc-file";
+            paletteInput.addEventListener("change", async () => {
+                const file = paletteInput.files[0];
+                paletteInput.value = "";
+                const canvas = document.getElementById("glcanvas");
+                if (canvas) canvas.focus();
+                if (file) paletteText = new Uint8Array(await file.arrayBuffer());
+            });
+            document.body.append(paletteInput);
+        }
+        return paletteInput;
+    }
+
     // ---------- copies of recently opened pictures ----------
 
     // A browser cannot open a file again by its path, so the app keeps a copy of each picture
@@ -258,6 +282,13 @@
             picture = null;
         };
 
+        env.pc_open_palettes = () => runInGesture("Choose a palettes file", () => paletteChooser().click());
+        env.pc_palettes_len = () => (paletteText == null ? -1 : paletteText.length);
+        env.pc_palettes_take = (outPtr) => {
+            if (paletteText != null) bytes(outPtr, paletteText.length).set(paletteText);
+            paletteText = null;
+        };
+
         env.pc_open_url = (urlPtr, urlLen) => {
             const url = text(urlPtr, urlLen);
             runInGesture("Open " + new URL(url).host, () => window.open(url, "_blank", "noopener"));
@@ -323,5 +354,5 @@
         }
     }
 
-    miniquad_add_plugin({ register_plugin, on_init, name: "pc", version: 6 });
+    miniquad_add_plugin({ register_plugin, on_init, name: "pc", version: 7 });
 })();

@@ -23,6 +23,9 @@ for every colour, made from the paints in your own palettes.
   *My colours*) and what they are for (watercolor, acrylic, oil). Add them with
   *+ New colour* or *Save to my colour library*, edit or delete them any time. Filter the
   library by brand and use, search it, and group it by brand or use.
+- **Export and import** – *Export...* saves all palettes and your own colours as one JSON
+  file; *Import...* adds those of such a file (nothing is replaced), e.g. to move them
+  between the web app and the desktop app.
 - **Media** – watercolor, acrylic or oil. Watercolor lightens with water over paper;
   acrylic and oil lighten with white paint.
 - **Picture views** – original, greyscale, value levels (2–10), colour levels (2–24) and
@@ -36,7 +39,8 @@ for every colour, made from the paints in your own palettes.
   so you can go back to an earlier painting in one click. Each picture remembers its own
   settings (crop, views, levels, overlay, paint type and palette, paints per mix, mixing
   model, mix or glaze, clicked spot), which come back whenever you open it again. The × beside a picture removes it
-  from the list, with its settings.
+  from the list, with its settings. The app starts with the settings you used last, so a
+  new picture begins with them.
 - **Mixing recipes** – every colour level gets a recipe such as
   *"4 Cobalt Blue + 2 Crimson + 1 Yellow Deep, water: like coffee"* with a match rating
   (excellent / good / close / rough, by colour difference dE); hover the rating for an

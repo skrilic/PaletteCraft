@@ -295,6 +295,10 @@ impl App {
         };
         app.select_medium(Medium::Watercolor);
         app.edit_palette = if app.store.palettes.is_empty() { None } else { Some(0) };
+        // start with the settings used last time (medium, palette, levels, overlay, ...)
+        if let Some(s) = app.recent.start_settings() {
+            app.apply_settings(&s);
+        }
         app
     }
 
@@ -649,9 +653,15 @@ impl App {
 
     /// Settings of the open picture, as kept in the recent list.
     pub fn picture_settings(&self) -> Option<PictureSettings> {
-        let img = self.img.as_ref()?;
-        Some(PictureSettings {
-            crop: img.crop.map(|(x, y, w, h)| [x, y, w, h]),
+        self.img.as_ref()?;
+        Some(self.current_settings())
+    }
+
+    /// The painting screen's settings, with the open picture's crop and clicked spot if a
+    /// picture is open.
+    fn current_settings(&self) -> PictureSettings {
+        PictureSettings {
+            crop: self.img.as_ref().and_then(|img| img.crop).map(|(x, y, w, h)| [x, y, w, h]),
             view: self.view,
             value_levels: self.value_levels,
             colour_levels: self.colour_levels,
@@ -665,13 +675,23 @@ impl App {
             mix_model: self.mix_model,
             method: self.method,
             picked: self.picked.as_ref().map(|p| [p.pos.x, p.pos.y]),
-        })
+        }
     }
 
-    /// Stores the open picture's settings in the recent list (and saves it) if they changed.
+    /// Stores the settings as the last used ones and, with a picture open, as that
+    /// picture's, in the recent list (and saves it) if they changed.
     fn remember_settings(&mut self) {
-        let (Some(key), Some(s)) = (self.picture_path.clone(), self.picture_settings()) else { return };
-        if self.recent.set_settings(&key, s) {
+        let s = self.current_settings();
+        let last = Some(s.clone().without_picture());
+        let mut changed = false;
+        if self.recent.last != last {
+            self.recent.last = last;
+            changed = true;
+        }
+        if let (Some(key), true) = (self.picture_path.clone(), self.img.is_some()) {
+            changed |= self.recent.set_settings(&key, s);
+        }
+        if changed {
             self.save_recent();
         }
     }

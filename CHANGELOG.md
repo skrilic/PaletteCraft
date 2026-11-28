@@ -3,6 +3,19 @@
 What changed in each version of PaletteCraft (called Painting Colour Assistant up to
 version 0.3.2). The newest version is at the top.
 
+## Unreleased
+
+- **Export and import palettes.** *Export...* on the Palettes screen saves all your palettes
+  and your own library colours as one file (*PaletteCraft palettes.json*); *Import...* adds
+  the palettes and colours of such a file. Use it to take your palettes from the web app on
+  your phone to the desktop app, or the other way round, or to keep a backup. Importing
+  never replaces anything: palettes and colours you already have are left out, and one
+  whose name is taken comes in as *"Name (2)"*. A `palettes.json` from the desktop app's
+  settings folder can be imported too.
+- **Starts with your last settings.** The app now starts with the settings you used last
+  (paint type and palette, method, levels, overlay, ...), so a new picture begins with
+  them, instead of the app's fixed defaults. A picture opened again still gets its own.
+
 ## 0.5.0 – 28 November 2026
 
 - **Close a picture.** A *Close* button beside the picture's name (on a phone: in place of

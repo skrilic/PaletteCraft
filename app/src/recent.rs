@@ -52,6 +52,10 @@ pub struct RecentPicture {
 pub struct Recent {
     pub version: u32,
     pub pictures: Vec<RecentPicture>,
+    /// The settings last used (without crop and clicked spot), with or without a picture
+    /// open; the app starts with them. Lists saved before it existed have none.
+    #[serde(default)]
+    pub last: Option<PictureSettings>,
 }
 
 impl Recent {
@@ -102,9 +106,25 @@ impl Recent {
         (i < self.shown().len()).then(|| self.pictures.remove(i).path)
     }
 
-    /// Forgets all pictures and their settings.
+    /// Forgets all pictures and their settings (the last used settings stay).
     pub fn clear(&mut self) {
         self.pictures.clear();
+    }
+
+    /// Settings to start the app with: the last used ones, or for a list saved before they
+    /// were kept, those of the newest picture that has settings.
+    pub fn start_settings(&self) -> Option<PictureSettings> {
+        let s = self.last.clone().or_else(|| self.pictures.iter().find_map(|p| p.settings.clone()))?;
+        Some(s.without_picture())
+    }
+}
+
+impl PictureSettings {
+    /// These settings without what belongs to one picture only (crop, clicked spot).
+    pub fn without_picture(mut self) -> PictureSettings {
+        self.crop = None;
+        self.picked = None;
+        self
     }
 }
 

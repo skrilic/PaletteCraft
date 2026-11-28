@@ -114,10 +114,18 @@ python3 -m http.server -d target/web 8080     # serve it locally
   `palettes.json`; brand, `uses`). `App::library_rows()` builds the filtered, grouped list
   (`LibRow`, `LibGroup`) for both the UI and the self-test; `App::lib_edit` switches the
   right column of the Palettes screen from the paint editor to the library-colour editor
-  (widget ids `libc_*`, list ids `lib_*`). `--my-colours` seeds `sample_library()` for screenshots. `recent.rs` – recently opened
+  (widget ids `libc_*`, list ids `lib_*`). `--my-colours` seeds `sample_library()` for screenshots.
+  "Export..." / "Import..." (`export_palettes` / `import_palettes`) write and read all palettes
+  plus `Store::library` as one JSON file (`Store::export_json` / `import_json`; import only adds:
+  identical ones, also earlier "Name (2)" copies, are skipped, a taken name gets " (2)"; a
+  plain `palettes.json` imports too). On the web the file comes through palettecraft.js
+  `pc_open_palettes` and `web::take_palettes` (main loop). `recent.rs` – recently opened
   pictures with their `PictureSettings` (`recent.json` beside `palettes.json`). `App`
-  stores the open picture's settings each frame no mouse button is held, and in `set_image`
-  before switching; `open_path` restores them. The web build keys its pictures as
+  stores the settings each frame no mouse button is held (`remember_settings`): always as
+  `Recent::last` (without crop and clicked spot), and for the open picture, also in
+  `set_image` before switching; `open_path` restores a picture's, and `App::new` starts with
+  `Recent::start_settings()` (only when `persist`, so screenshots and the self-test are not
+  affected). The web build keys its pictures as
   `browser-<hash>/<name>` (`recent::browser_key`) and keeps copies of those in the menu in
   IndexedDB (palettecraft.js `pc_picture_store` / `pc_pictures_keep` / `pc_picture_load`); a
   picture opened from the menu comes back through `web::take_picture` (empty when gone). A new per-picture setting goes in

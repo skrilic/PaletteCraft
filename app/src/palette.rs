@@ -54,7 +54,7 @@ impl Transparency {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Paint {
     pub name: String,
     pub pigment: String,
@@ -85,7 +85,7 @@ impl Paint {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Palette {
     pub name: String,
     pub medium: Medium,
@@ -388,9 +388,145 @@ pub fn save_store(store: &Store) -> Result<(), String> {
     crate::storage::write(STORE_FILE, &text)
 }
 
+/// Suggested name of an exported palettes file.
+pub const EXPORT_FILE_NAME: &str = "PaletteCraft palettes.json";
+/// Written into an exported file, so it says what it is.
+const EXPORT_APP: &str = "PaletteCraft";
+
+/// "Export palettes...": all palettes and the artist's own library colours, to take to
+/// another device. "Import palettes..." also reads a `palettes.json` from the settings
+/// folder, which has the same fields (without `app`).
+#[derive(Serialize, Deserialize)]
+struct PaletteFile {
+    #[serde(default)]
+    app: String,
+    version: u32,
+    palettes: Vec<Palette>,
+    #[serde(default)]
+    library: Vec<LibColour>,
+}
+
+/// What an import added.
+#[derive(Debug, PartialEq, Default)]
+pub struct Imported {
+    pub palettes: usize,
+    pub colours: usize,
+    /// Palettes and colours left out because the same ones are already there.
+    pub same: usize,
+}
+
+/// Whether `have` is `name`, or `name` renamed by an earlier import ("name (2)").
+fn same_name(have: &str, name: &str) -> bool {
+    have == name
+        || have
+            .strip_prefix(name)
+            .and_then(|r| r.strip_prefix(" ("))
+            .and_then(|r| r.strip_suffix(')'))
+            .is_some_and(|n| n.parse::<u32>().is_ok())
+}
+
+/// `name`, or with " (2)", " (3)", ... after it, whichever `taken` does not refuse first.
+fn free_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
+    if !taken(name) {
+        return name.to_string();
+    }
+    (2..).map(|n| format!("{name} ({n})")).find(|n| !taken(n)).unwrap()
+}
+
+impl Store {
+    /// The palettes and own library colours as an export file.
+    pub fn export_json(&self) -> String {
+        let file = PaletteFile { app: EXPORT_APP.into(), version: self.version, palettes: self.palettes.clone(), library: self.library.clone() };
+        serde_json::to_string_pretty(&file).unwrap_or_default()
+    }
+
+    /// Adds the palettes and library colours of an exported file (nothing is replaced). One
+    /// the same as one already here is left out; one whose name is taken gets " (2)" etc.
+    pub fn import_json(&mut self, text: &str) -> Result<Imported, String> {
+        let file: PaletteFile = serde_json::from_str(text.trim_start_matches('\u{feff}'))
+            .map_err(|_| "it is not a PaletteCraft palettes file".to_string())?;
+        let mut done = Imported::default();
+        for mut p in file.palettes {
+            p.name = p.name.trim().to_string();
+            let same = |q: &Palette| same_name(&q.name, &p.name) && q.medium == p.medium && q.paints == p.paints;
+            if self.palettes.iter().any(same) {
+                done.same += 1;
+                continue;
+            }
+            p.name = free_name(&p.name, |n| self.palettes.iter().any(|q| q.name == n));
+            self.palettes.push(p);
+            done.palettes += 1;
+        }
+        for mut c in file.library {
+            if c.uses.is_empty() {
+                c.uses = all_media();
+            }
+            c.name = c.name.trim().to_string();
+            let same = |q: &LibColour| same_name(&q.name, &c.name) && LibColour { name: c.name.clone(), ..q.clone() } == c;
+            if self.library.iter().any(same) {
+                done.same += 1;
+                continue;
+            }
+            let brand = c.brand.clone();
+            c.name = free_name(&c.name, |n| self.library.iter().any(|q| q.name == n && q.brand == brand));
+            self.library.push(c);
+            done.colours += 1;
+        }
+        Ok(done)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Exporting and importing into the same store adds nothing; into another, everything.
+    #[test]
+    fn export_import_round_trip() {
+        let mut s = default_store();
+        s.library.push(LibColour {
+            name: "Opera Rose".into(),
+            pigment: "PR122+BV10".into(),
+            transparency: Transparency::Transparent,
+            color: [226, 70, 140],
+            strength: 1.0,
+            brand: "My colours".into(),
+            uses: vec![Medium::Watercolor],
+        });
+        let text = s.export_json();
+        let before = s.palettes.len();
+        assert_eq!(s.import_json(&text), Ok(Imported { palettes: 0, colours: 0, same: before + 1 }));
+        assert_eq!(s.palettes.len(), before);
+
+        let mut other = Store { version: 1, palettes: Vec::new(), library: Vec::new() };
+        let done = other.import_json(&text).unwrap();
+        assert_eq!((done.palettes, done.colours), (before, 1));
+        assert_eq!(other.palettes, s.palettes);
+        assert_eq!(other.library, s.library);
+    }
+
+    /// A changed palette or colour with a name already taken comes in renamed, not replacing.
+    #[test]
+    fn import_renames_on_clash() {
+        let mut s = default_store();
+        let mut changed = s.clone();
+        changed.palettes[0].paints.pop();
+        let name = s.palettes[0].name.clone();
+        let done = s.import_json(&changed.export_json()).unwrap();
+        assert_eq!(done.palettes, 1);
+        assert_eq!(s.palettes.last().unwrap().name, format!("{name} (2)"));
+        assert_eq!(s.import_json(&changed.export_json()).unwrap().palettes, 0);
+        assert!(s.import_json("{\"pictures\": []}").is_err());
+        assert!(s.import_json("not json").is_err());
+    }
+
+    /// A palettes.json from the settings folder (no "app" field) can be imported too.
+    #[test]
+    fn import_reads_settings_file() {
+        let old = r#"{"version":1,"palettes":[{"name":"W","medium":"Watercolor","paints":[]}]}"#;
+        let mut s = default_store();
+        assert_eq!(s.import_json(old).unwrap().palettes, 1);
+    }
 
     /// palettes.json saved before the colour library existed still loads, with an empty library.
     #[test]

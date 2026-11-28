@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: 22 November 2026
+Last updated: 29 November 2026
 
 PaletteCraft is a free, open-source app for painters. It does not collect,
 send or sell any personal data; this website only counts visits, without cookies. This page explains what stays where.
@@ -21,6 +21,13 @@ entirely in your browser.
   file again by itself, the web app also keeps a copy of the last 10 pictures you opened
   there, so you can open them from the list again; *Clear recent list* deletes them. The
   app's own files are kept by the browser so it can start without a network connection.
+
+The app also remembers the settings you used last (paint type, palette, levels and so on),
+saved with the recently opened pictures, to start with them next time.
+
+*Export...* on the Palettes screen saves your palettes and own colours as a file where you
+choose (the web app hands it to your browser as a download); *Import...* reads a file you
+choose. Neither sends anything anywhere.
 
 You can delete this data at any time: remove the settings folder (desktop), or clear the
 site's data in your browser's settings (web app).
