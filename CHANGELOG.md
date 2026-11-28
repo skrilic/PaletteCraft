@@ -3,7 +3,7 @@
 What changed in each version of PaletteCraft (called Painting Colour Assistant up to
 version 0.3.2). The newest version is at the top.
 
-## Unreleased
+## 0.6.0 – 29 November 2026
 
 - **Export and import palettes.** *Export...* on the Palettes screen saves all your palettes
   and your own library colours as one file (*PaletteCraft palettes.json*); *Import...* adds
