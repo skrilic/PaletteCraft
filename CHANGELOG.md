@@ -3,7 +3,7 @@
 What changed in each version of PaletteCraft (called Painting Colour Assistant up to
 version 0.3.2). The newest version is at the top.
 
-## Unreleased
+## 0.7.0 – 29 November 2026
 
 - **A colour is not added to a palette twice.** Adding a library colour that the palette
   already has (the same name, pigment, transparency and brand) now selects the one that is
