@@ -3,7 +3,7 @@
 What changed in each version of PaletteCraft (called Painting Colour Assistant up to
 version 0.3.2). The newest version is at the top.
 
-## Unreleased
+## 0.6.1 – 29 November 2026
 
 - **Deleting asks first.** *Delete* on a palette, or on a colour of your own library, now
   opens a dialog that says what will be gone and that it cannot be undone, with
