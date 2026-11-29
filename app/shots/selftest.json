@@ -121,7 +121,7 @@
       "step": "library_save"
     },
     {
-      "detail": "edited to Opera Rose PR122 by \"Test Brand\", Half-transparent, for Watercolor + Acrylic; the palette's paint stays \"Crimson\" (palettes keep copies)",
+      "detail": "edited to Opera Rose PR122 by \"Test Brand\", Half-transparent, for Watercolor + Acrylic; the palette's paint it was saved from changed with it (Opera Rose PR122 by \"Test Brand\")",
       "passed": true,
       "step": "library_edit"
     },
@@ -161,14 +161,44 @@
       "step": "library_fixed_general"
     },
     {
-      "detail": "Edit opened Opera Rose; \"Add to palette\" added Opera Rose PR122",
+      "detail": "Edit opened Opera Rose; \"Add to palette\" did not add it again (in the palette 1 time(s))",
+      "passed": true,
+      "step": "library_no_duplicate"
+    },
+    {
+      "detail": "\"Add to palette\" added New colour P (a second click did not add it again)",
       "passed": true,
       "step": "library_to_palette"
     },
     {
-      "detail": "Delete (clicked twice) removed Opera Rose from the library (1 left); the palette keeps its copy",
+      "detail": "red of Opera Rose set to 0; the palette's copy has Some([0, 128, 128])",
+      "passed": true,
+      "step": "library_edit_updates_palettes"
+    },
+    {
+      "detail": "Delete on a library colour asks first (Cancel / Export first... / Yes, delete it); nothing deleted yet",
+      "passed": true,
+      "step": "library_delete_asks"
+    },
+    {
+      "detail": "Delete, then \"Yes, delete it\" removed Opera Rose from the library (1 left) and from the palette (2 paints left)",
       "passed": true,
       "step": "library_delete"
+    },
+    {
+      "detail": "typed \"rose\", Left twice, \"X\", Home, Delete: \"oXse\"",
+      "passed": true,
+      "step": "text_cursor"
+    },
+    {
+      "detail": "Shift+word right and Cut took the text out, Paste of two lines gave \"Opera Rose\"",
+      "passed": true,
+      "step": "text_cut_paste"
+    },
+    {
+      "detail": "Select all and Backspace emptied the search field",
+      "passed": true,
+      "step": "text_select_all"
     },
     {
       "detail": "switched to acrylic: palette \"Acrylic 1\", recipes recomputed, lighter colours use white paint",
@@ -214,6 +244,41 @@
       "detail": "Close closed the picture: no picture, levels, recipes or clicked spot left; Open picture... is still there",
       "passed": true,
       "step": "close_picture"
+    },
+    {
+      "detail": "Export... wrote all 6 palettes and 1 own colours",
+      "passed": true,
+      "step": "palettes_export"
+    },
+    {
+      "detail": "Delete asks first; Cancel closes the dialog and keeps the palette",
+      "passed": true,
+      "step": "palette_delete_cancel"
+    },
+    {
+      "detail": "the dialog asks: Delete palette \"Watercolor 2\"?",
+      "passed": true,
+      "step": "palette_delete_asks"
+    },
+    {
+      "detail": "\"Yes, delete it\" deleted Watercolor 2 (5 palettes left)",
+      "passed": true,
+      "step": "palette_delete"
+    },
+    {
+      "detail": "Import... brought Watercolor 2 back, selected it and said: Added 1 palette: \"Watercolor 2\".",
+      "passed": true,
+      "step": "palettes_import"
+    },
+    {
+      "detail": "importing the same file again adds nothing and says so",
+      "passed": true,
+      "step": "palettes_import_again"
+    },
+    {
+      "detail": "OK closes the dialog",
+      "passed": true,
+      "step": "dialog_ok"
     }
   ],
   "version": 1

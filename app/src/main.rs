@@ -243,6 +243,13 @@ async fn run(args: Args) {
         };
         ui.begin(input, get_frame_time());
         app.frame(&mut ui);
+        // text copied or cut from a field (the self-test leaves the clipboard alone and
+        // checks `ui.copied` instead)
+        if test.is_none() {
+            if let Some(text) = ui.copied.take() {
+                macroquad::miniquad::window::clipboard_set(&text);
+            }
+        }
         frames += 1;
         if let Some(path) = &args.screenshot {
             if (frames >= 120 && app.recipes_done()) || frames >= 900 {

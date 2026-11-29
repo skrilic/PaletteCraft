@@ -530,7 +530,7 @@
     {
       "name": "my colours editable",
       "group": "library",
-      "value": "edit and delete (delete needs a second click); general colours are fixed",
+      "value": "edit and delete (delete asks first); general colours are fixed",
       "source": "request: \"possible to remove or edit any of them unlike the fixed general colours library\""
     },
     {
@@ -572,8 +572,14 @@
     {
       "name": "library to palette",
       "group": "library",
-      "value": "copy: later edits to the library colour do not change palettes",
-      "estimated": true
+      "value": "linked by name, pigment, transparency and brand (no case, no surrounding spaces): not added twice to a palette; editing the library colour changes those palette paints, deleting it takes them out of every palette",
+      "source": "request: \"check pigment, transparency, name and brand ... and not add it again; editing a colour in the library should update all palettes ... or remove it from all palettes if deleted\""
+    },
+    {
+      "name": "text field editing",
+      "group": "controls",
+      "value": "cursor (click, Left/Right, Home/End, Up/Down, word jumps with Option or Ctrl), Shift selects, select all / copy / cut / paste with Cmd (macOS) or Ctrl, Delete; at most 60 characters",
+      "source": "request: \"fields do not take copy/paste nor moving with the arrows\""
     },
     {
       "name": "overlays",

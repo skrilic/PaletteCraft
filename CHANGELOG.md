@@ -3,6 +3,22 @@
 What changed in each version of PaletteCraft (called Painting Colour Assistant up to
 version 0.3.2). The newest version is at the top.
 
+## Unreleased
+
+- **A colour is not added to a palette twice.** Adding a library colour that the palette
+  already has (the same name, pigment, transparency and brand) now selects the one that is
+  there and says so, instead of adding a second copy.
+- **Palettes follow your colour library.** Editing one of your own library colours now
+  changes it in every palette that has it, and deleting it takes it out of those palettes
+  too (the delete dialog names them). Before, palettes kept their own unchanged copy. A
+  paint you save to your library with *Save to my colour library* is linked the same way.
+  Paints added before this version are linked when they are an exact copy of a library
+  colour.
+- **Text fields edit like text fields.** In the desktop app, the cursor can now be moved
+  with a click, the arrow keys, Home and End (and by words with Option on macOS, Ctrl
+  elsewhere); Shift selects, and Cmd+A / C / X / V (Ctrl on Windows and Linux) select all,
+  copy, cut and paste. Delete removes the character after the cursor, and held keys repeat.
+
 ## 0.6.1 – 29 November 2026
 
 - **Deleting asks first.** *Delete* on a palette, or on a colour of your own library, now

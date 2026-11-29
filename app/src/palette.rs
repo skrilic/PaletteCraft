@@ -64,6 +64,11 @@ pub struct Paint {
     /// Tinting strength: how strongly the paint pulls a mixture (1 = average).
     #[serde(default = "one")]
     pub strength: f32,
+    /// Brand of the library colour it was added from ("General" for the general library,
+    /// empty for a paint typed in). With name, pigment and transparency it says which library
+    /// colour the paint is: see `Paint::is_colour`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub brand: String,
 }
 
 fn one() -> f32 {
@@ -83,6 +88,20 @@ impl Paint {
             format!("{} {}", self.name, self.pigment)
         }
     }
+
+    /// Whether this paint is library colour `c`: the same name, pigment, transparency and
+    /// brand (names, codes and brands compare without case and surrounding spaces).
+    pub fn is_colour(&self, c: &LibColour) -> bool {
+        same_text(&self.name, &c.name)
+            && same_text(&self.pigment, &c.pigment)
+            && self.transparency == c.transparency
+            && same_brand(&self.brand, &c.brand)
+    }
+}
+
+/// Names and pigment codes compare without case and surrounding spaces.
+fn same_text(a: &str, b: &str) -> bool {
+    a.trim().to_lowercase() == b.trim().to_lowercase()
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -141,6 +160,7 @@ impl LibColour {
             transparency: self.transparency,
             color: self.color,
             strength: self.strength,
+            brand: self.brand.clone(),
         }
     }
 
@@ -292,14 +312,17 @@ pub fn lib_paint(name: &str) -> Paint {
         transparency: p.transparency,
         color: p.color,
         strength: p.strength,
+        brand: GENERAL_BRAND.to_string(),
     }
 }
 
+/// A paint typed in by the artist (no brand), with the colour of library pigment `base`.
 fn custom(name: &str, code: &str, transparency: Transparency, base: &str) -> Paint {
     let mut p = lib_paint(base);
     p.name = name.to_string();
     p.pigment = code.to_string();
     p.transparency = transparency;
+    p.brand = String::new();
     p
 }
 
@@ -369,7 +392,9 @@ pub fn default_store() -> Store {
             lib_paint("Ivory Black"),
         ],
     };
-    Store { version: 1, palettes: vec![wc1, wc2, ac1, ac2, oil1], library: Vec::new() }
+    let mut store = Store { version: 1, palettes: vec![wc1, wc2, ac1, ac2, oil1], library: Vec::new() };
+    store.fill_paint_brands(&[]);
+    store
 }
 
 /// Name of the saved palettes (see `storage`).
@@ -378,7 +403,10 @@ const STORE_FILE: &str = "palettes.json";
 /// Loads saved palettes; the bool is true when nothing was saved yet (first start).
 pub fn load_store() -> (Store, bool) {
     match crate::storage::read(STORE_FILE).and_then(|text| serde_json::from_str::<Store>(&text).ok()) {
-        Some(store) => (store, false),
+        Some(mut store) => {
+            store.fill_paint_brands(&[]);
+            (store, false)
+        }
         None => (default_store(), true),
     }
 }
@@ -434,6 +462,58 @@ fn free_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
 }
 
 impl Store {
+    /// Paints in the palettes that are library colour `c` (see `Paint::is_colour`), as
+    /// (palette, paint) indexes.
+    pub fn paints_of(&self, c: &LibColour) -> Vec<(usize, usize)> {
+        let mut out = Vec::new();
+        for (pi, p) in self.palettes.iter().enumerate() {
+            for (i, x) in p.paints.iter().enumerate() {
+                if x.is_colour(c) {
+                    out.push((pi, i));
+                }
+            }
+        }
+        out
+    }
+
+    /// Takes library colour `c` out of every palette; returns the names of the palettes it was in.
+    pub fn remove_from_palettes(&mut self, c: &LibColour) -> Vec<String> {
+        let mut names = Vec::new();
+        for p in &mut self.palettes {
+            let n = p.paints.len();
+            p.paints.retain(|x| !x.is_colour(c));
+            if p.paints.len() < n {
+                names.push(p.name.clone());
+            }
+        }
+        names
+    }
+
+    /// Paints saved before paints had a brand get the brand of the library colour they are
+    /// a copy of (the same name, pigment, transparency, colour and strength), when the
+    /// general library, the own library and `more` agree on one.
+    pub fn fill_paint_brands(&mut self, more: &[LibColour]) {
+        let general: Vec<LibColour> = LIBRARY.iter().map(LibColour::general).collect();
+        let lib: Vec<&LibColour> = self.library.iter().chain(more).chain(&general).collect();
+        for p in self.palettes.iter_mut().flat_map(|p| p.paints.iter_mut()) {
+            if !p.brand.trim().is_empty() {
+                continue;
+            }
+            let mut brands = lib.iter().filter(|c| {
+                same_text(&c.name, &p.name)
+                    && same_text(&c.pigment, &p.pigment)
+                    && c.transparency == p.transparency
+                    && c.color == p.color
+                    && c.strength == p.strength
+            });
+            if let Some(first) = brands.next() {
+                if brands.all(|c| same_brand(&c.brand, &first.brand)) {
+                    p.brand = first.brand.clone();
+                }
+            }
+        }
+    }
+
     /// The palettes and own library colours as an export file.
     pub fn export_json(&self) -> String {
         let file = PaletteFile { app: EXPORT_APP.into(), version: self.version, palettes: self.palettes.clone(), library: self.library.clone() };
@@ -446,7 +526,10 @@ impl Store {
         let file: PaletteFile = serde_json::from_str(text.trim_start_matches('\u{feff}'))
             .map_err(|_| "it is not a PaletteCraft palettes file".to_string())?;
         let mut done = Imported::default();
-        for mut p in file.palettes {
+        // paints of files saved before paints had a brand get the brand of their colour
+        let mut incoming = Store { version: file.version, palettes: file.palettes, library: Vec::new() };
+        incoming.fill_paint_brands(&[&file.library[..], &self.library[..]].concat());
+        for mut p in incoming.palettes {
             p.name = p.name.trim().to_string();
             let same = |q: &Palette| same_name(&q.name, &p.name) && q.medium == p.medium && q.paints == p.paints;
             if self.palettes.iter().any(same) {
@@ -561,5 +644,46 @@ mod tests {
         assert_eq!(lib[1].uses_label(), "Watercolor + Acrylic");
         assert!(lib[0].uses_order() < lib[1].uses_order());
         assert!(lib[1].uses_order() < LibColour::general(&LIBRARY[0]).uses_order());
+    }
+
+    /// A palette paint is a library colour when name, pigment, transparency and brand agree
+    /// (without case and surrounding spaces); deleting the colour takes it out of palettes.
+    #[test]
+    fn paints_know_their_library_colour() {
+        let mut s = default_store();
+        let c = LibColour { brand: "My colours".into(), ..LibColour::general(&LIBRARY[0]) };
+        let mut copy = c.to_paint();
+        copy.name = format!(" {} ", copy.name.to_uppercase());
+        copy.color = [1, 2, 3];
+        assert!(copy.is_colour(&c));
+        assert!(!c.to_paint().is_colour(&LibColour::general(&LIBRARY[0])));
+        s.palettes[0].paints.push(copy);
+        s.palettes[2].paints.push(c.to_paint());
+        assert_eq!(s.paints_of(&c), vec![(0, s.palettes[0].paints.len() - 1), (2, s.palettes[2].paints.len() - 1)]);
+        let names = s.remove_from_palettes(&c);
+        assert_eq!(names, vec![s.palettes[0].name.clone(), s.palettes[2].name.clone()]);
+        assert!(s.paints_of(&c).is_empty());
+    }
+
+    /// Paints saved without a brand get the brand of the library colour they are an exact
+    /// copy of; typed-in paints and ambiguous ones stay without.
+    #[test]
+    fn old_paints_get_their_brand() {
+        let s = default_store();
+        assert_eq!(s.palettes[0].paints[3].brand, GENERAL_BRAND);
+        let old = r#"{"version":1,"palettes":[{"name":"W","medium":"Watercolor","paints":[
+            {"name":"Lemon Yellow","pigment":"PY3","transparency":"Transparent","color":[0,0,0]},
+            {"name":"Opera Rose","pigment":"PR122","transparency":"Transparent","color":[226,70,140]},
+            {"name":"Twin","pigment":"PB29","transparency":"Transparent","color":[1,1,1]}]}],
+            "library":[
+            {"name":"Opera Rose","pigment":"PR122","transparency":"Transparent","color":[226,70,140],"brand":"Mine"},
+            {"name":"Twin","pigment":"PB29","transparency":"Transparent","color":[1,1,1],"brand":"A"},
+            {"name":"Twin","pigment":"PB29","transparency":"Transparent","color":[1,1,1],"brand":"B"}]}"#;
+        let mut s: Store = serde_json::from_str(old).unwrap();
+        s.fill_paint_brands(&[]);
+        let brands: Vec<&str> = s.palettes[0].paints.iter().map(|p| p.brand.as_str()).collect();
+        assert_eq!(brands, ["", "Mine", ""]);
+        // a paint without brand is written without the field
+        assert!(!serde_json::to_string(&s.palettes[0].paints[0]).unwrap().contains("brand"));
     }
 }

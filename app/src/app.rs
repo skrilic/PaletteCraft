@@ -143,7 +143,7 @@ pub struct App {
     pub edit_palette: Option<usize>,
     pub edit_paint: Option<usize>,
     hex_edit: String,
-    lib_search: String,
+    pub lib_search: String,
     lib_scroll: usize,
     /// Colour library filters: kind of paint (None = all) and brand (None = all, kept as text).
     pub lib_use: Option<Medium>,
@@ -158,6 +158,9 @@ pub struct App {
     lib_last_brand: String,
     /// Scroll the library list to the edited colour on the next frame.
     lib_reveal: bool,
+    /// Palette paints (palette, paint) that are the library colour being edited (index
+    /// first): its changes are copied into them. Found again when the palettes change.
+    lib_copies: Option<(usize, Vec<(usize, usize)>)>,
     paint_scroll: usize,
 
     pub img: Option<LoadedImage>,
@@ -243,6 +246,7 @@ impl App {
             lib_unsaved: None,
             lib_last_brand: String::new(),
             lib_reveal: false,
+            lib_copies: None,
             paint_scroll: 0,
             img: None,
             view: View::Original,
@@ -320,6 +324,29 @@ impl App {
     }
 
     fn palettes_changed(&mut self) {
+        self.dirty = true;
+        self.mix_dirty = true;
+        self.lib_copies = None;
+    }
+
+    /// Library colour `li` changed from `before` to `after`: the palette paints that are it
+    /// change the same way. They are found when the editing starts (or the palettes changed)
+    /// and then followed, so a paint does not join just because typing passes its name.
+    fn update_palette_copies(&mut self, li: usize, before: &LibColour, after: &LibColour) {
+        let still = |links: &[(usize, usize)]| {
+            links.iter().all(|&(p, i)| self.store.palettes.get(p).and_then(|q| q.paints.get(i)).is_some_and(|x| x.is_colour(before)))
+        };
+        let known = matches!(&self.lib_copies, Some((l, links)) if *l == li && still(links));
+        if !known {
+            self.lib_copies = Some((li, self.store.paints_of(before)));
+        }
+        let Some((_, links)) = &self.lib_copies else { return };
+        if links.is_empty() {
+            return;
+        }
+        for &(p, i) in links {
+            self.store.palettes[p].paints[i] = after.to_paint();
+        }
         self.dirty = true;
         self.mix_dirty = true;
     }
@@ -413,6 +440,7 @@ impl App {
     /// Opens colour `i` of the artist's library in the editor (or closes the editor).
     pub fn select_lib_colour(&mut self, i: Option<usize>) {
         self.lib_edit = i.filter(|&i| i < self.store.library.len());
+        self.lib_copies = None;
         // leaving a new colour for anything else keeps it
         if self.lib_unsaved != self.lib_edit {
             self.lib_unsaved = None;

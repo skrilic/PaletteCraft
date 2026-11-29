@@ -26,29 +26,126 @@ pub struct Input {
     pub down: bool,
     pub pressed: bool,
     pub wheel: f32,
-    pub chars: Vec<char>,
-    pub backspace: bool,
+    /// Typing and editing keys for the focused text field, in the order they came.
+    pub edits: Vec<Edit>,
     pub enter: bool,
     pub escape: bool,
+}
+
+/// Something typed into a text field.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Edit {
+    Char(char),
+    /// An editing key; the bool is true when Shift was held (extends the selection).
+    Key(EditKey, bool),
+    /// Text from the clipboard (Cmd+V on macOS, Ctrl+V elsewhere).
+    Paste(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum EditKey {
+    Left,
+    Right,
+    WordLeft,
+    WordRight,
+    Home,
+    End,
+    Backspace,
+    Delete,
+    SelectAll,
+    Copy,
+    Cut,
+}
+
+/// Most characters a text field holds.
+pub const FIELD_MAX_CHARS: usize = 60;
+
+thread_local! {
+    /// macroquad input subscriber that hands key events (with modifiers and key repeat) to `Input`.
+    static KEY_EVENTS: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// Collects the key and character events of one frame as `Edit`s.
+#[derive(Default)]
+struct KeyEvents {
+    edits: Vec<Edit>,
+}
+
+/// The shortcut modifier: Cmd on macOS, Ctrl elsewhere (Ctrl+Alt is AltGr there, which types).
+fn shortcut(m: miniquad::KeyMods) -> bool {
+    if cfg!(target_os = "macos") { m.logo } else { m.ctrl && !m.alt }
+}
+
+/// Moves a word at a time: Option on macOS, Ctrl elsewhere.
+fn word_mod(m: miniquad::KeyMods) -> bool {
+    if cfg!(target_os = "macos") { m.alt } else { m.ctrl }
+}
+
+impl miniquad::EventHandler for KeyEvents {
+    fn update(&mut self) {}
+    fn draw(&mut self) {}
+
+    fn char_event(&mut self, c: char, mods: miniquad::KeyMods, _repeat: bool) {
+        // shortcuts are handled as keys; arrows and other function keys give characters of
+        // the private use area on macOS
+        if c.is_control() || ('\u{e000}'..='\u{f8ff}').contains(&c) || shortcut(mods) {
+            return;
+        }
+        self.edits.push(Edit::Char(c));
+    }
+
+    fn key_down_event(&mut self, key: KeyCode, mods: miniquad::KeyMods, _repeat: bool) {
+        let mac = cfg!(target_os = "macos");
+        let shift = mods.shift;
+        let k = match key {
+            KeyCode::Left | KeyCode::Right if mac && mods.logo => if key == KeyCode::Left { EditKey::Home } else { EditKey::End },
+            KeyCode::Left if word_mod(mods) => EditKey::WordLeft,
+            KeyCode::Right if word_mod(mods) => EditKey::WordRight,
+            KeyCode::Left => EditKey::Left,
+            KeyCode::Right => EditKey::Right,
+            KeyCode::Home | KeyCode::Up => EditKey::Home,
+            KeyCode::End | KeyCode::Down => EditKey::End,
+            KeyCode::Backspace => EditKey::Backspace,
+            KeyCode::Delete => EditKey::Delete,
+            KeyCode::A if shortcut(mods) => EditKey::SelectAll,
+            KeyCode::C if shortcut(mods) => EditKey::Copy,
+            KeyCode::X if shortcut(mods) => EditKey::Cut,
+            KeyCode::V if shortcut(mods) => {
+                // the browser build has real inputs over its fields, which paste themselves
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(text) = miniquad::window::clipboard_get() {
+                    self.edits.push(Edit::Paste(text));
+                }
+                return;
+            }
+            _ => return,
+        };
+        self.edits.push(Edit::Key(k, shift));
+    }
 }
 
 impl Input {
     pub fn from_system() -> Self {
         let (mx, my) = mouse_position();
-        let mut chars = Vec::new();
-        while let Some(c) = get_char_pressed() {
-            if !c.is_control() {
-                chars.push(c);
+        let sub = KEY_EVENTS.with(|k| match k.get() {
+            Some(id) => id,
+            None => {
+                let id = macroquad::input::utils::register_input_subscriber();
+                k.set(Some(id));
+                id
             }
-        }
+        });
+        let mut keys = KeyEvents::default();
+        macroquad::input::utils::repeat_all_miniquad_input(&mut keys, sub);
+        // macroquad's own queue is not used; keep it from growing
+        while get_char_pressed().is_some() {}
         let (_, wy) = mouse_wheel();
         Input {
             mouse: vec2(mx, my),
             down: is_mouse_button_down(MouseButton::Left),
             pressed: is_mouse_button_pressed(MouseButton::Left),
             wheel: wy.clamp(-3.0, 3.0),
-            chars,
-            backspace: is_key_pressed(KeyCode::Backspace),
+            edits: keys.edits,
             enter: is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::KpEnter),
             escape: is_key_pressed(KeyCode::Escape),
         }
@@ -114,6 +211,13 @@ pub struct Ui {
     clip_top: f32,
     /// A dialog lies over what is drawn now: none of it reacts (see `set_covered`).
     covered: bool,
+    /// Cursor and the other end of the selection (character indexes) in the focused text
+    /// field, and its first character shown (fields scroll to keep the cursor in view).
+    caret: usize,
+    anchor: usize,
+    field_scroll: usize,
+    /// Text copied or cut from a field this frame, for the system clipboard (see `main`).
+    pub copied: Option<String>,
 }
 
 impl Ui {
@@ -141,6 +245,10 @@ impl Ui {
             row_drag: 0.0,
             clip_top: 0.0,
             covered: false,
+            caret: 0,
+            anchor: 0,
+            field_scroll: 0,
+            copied: None,
         }
     }
 
@@ -559,30 +667,34 @@ impl Ui {
                 changed = true;
             }
             if focused {
+                // the browser's input draws its own cursor and selection over the field
                 self.focus = Some(id.to_string());
+                self.caret = value.chars().count();
+                self.anchor = self.caret;
             } else if self.focus.as_deref() == Some(id) {
                 self.focus = None;
             }
             self.draw_field(id, r, value, placeholder);
             return changed;
         }
-        let focused = self.focus.as_deref() == Some(id);
+        let was = self.focus.as_deref() == Some(id);
         let mut changed = false;
         if self.clicked(r) {
+            if !was {
+                self.field_scroll = 0;
+            }
+            let at = self.char_at(value, r, self.input.mouse.x);
             self.focus = Some(id.to_string());
-        } else if focused && self.input.pressed && !self.hovered(r) {
+            (self.caret, self.anchor) = (at, at);
+        } else if was && self.input.pressed && !self.hovered(r) {
             self.focus = None;
         }
-        let focused = self.focus.as_deref() == Some(id);
-        if focused {
-            for c in self.input.chars.clone() {
-                if value.chars().count() < 60 {
-                    value.push(c);
-                    changed = true;
-                }
-            }
-            if self.input.backspace && value.pop().is_some() {
-                changed = true;
+        if self.focus.as_deref() == Some(id) {
+            let n = value.chars().count();
+            self.caret = self.caret.min(n);
+            self.anchor = self.anchor.min(n);
+            for e in std::mem::take(&mut self.input.edits) {
+                changed |= self.edit_field(value, &e);
             }
             if self.input.enter || self.input.escape {
                 self.focus = None;
@@ -592,19 +704,146 @@ impl Ui {
         changed
     }
 
-    fn draw_field(&self, id: &str, r: Rect, value: &str, placeholder: &str) {
+    /// Applies one edit to the focused field's `value`; true when the text changed.
+    fn edit_field(&mut self, value: &mut String, e: &Edit) -> bool {
+        let chars: Vec<char> = value.chars().collect();
+        let n = chars.len();
+        let (lo, hi) = (self.caret.min(self.anchor), self.caret.max(self.anchor));
+        let selected: String = chars[lo..hi].iter().collect();
+        let go = |ui: &mut Self, to: usize, shift: bool| {
+            ui.caret = to.min(n);
+            if !shift {
+                ui.anchor = ui.caret;
+            }
+        };
+        match e {
+            Edit::Char(c) => return self.replace_selection(value, &c.to_string()),
+            Edit::Paste(text) => {
+                // one line: line breaks and tabs become spaces
+                let line: String = text.trim_end_matches(['\r', '\n']).chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+                return self.replace_selection(value, &line);
+            }
+            Edit::Key(k, shift) => {
+                let shift = *shift;
+                match k {
+                    EditKey::Left if lo != hi && !shift => go(self, lo, false),
+                    EditKey::Right if lo != hi && !shift => go(self, hi, false),
+                    EditKey::Left => go(self, self.caret.saturating_sub(1), shift),
+                    EditKey::Right => go(self, self.caret + 1, shift),
+                    EditKey::WordLeft => go(self, word_start(&chars, self.caret), shift),
+                    EditKey::WordRight => go(self, word_end(&chars, self.caret), shift),
+                    EditKey::Home => go(self, 0, shift),
+                    EditKey::End => go(self, n, shift),
+                    EditKey::SelectAll => {
+                        self.anchor = 0;
+                        self.caret = n;
+                    }
+                    EditKey::Copy => {
+                        if lo != hi {
+                            self.copied = Some(selected);
+                        }
+                    }
+                    EditKey::Cut => {
+                        if lo != hi {
+                            self.copied = Some(selected);
+                            return self.replace_selection(value, "");
+                        }
+                    }
+                    EditKey::Backspace | EditKey::Delete => {
+                        if lo == hi {
+                            if *k == EditKey::Backspace && self.caret > 0 {
+                                self.anchor = self.caret - 1;
+                            } else if *k == EditKey::Delete && self.caret < n {
+                                self.anchor = self.caret + 1;
+                            } else {
+                                return false;
+                            }
+                        }
+                        return self.replace_selection(value, "");
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    /// Puts `text` in place of the selection (or at the cursor), as much as fits in
+    /// `FIELD_MAX_CHARS`; true when the value changed.
+    fn replace_selection(&mut self, value: &mut String, text: &str) -> bool {
+        let chars: Vec<char> = value.chars().collect();
+        let (lo, hi) = (self.caret.min(self.anchor), self.caret.max(self.anchor));
+        let room = FIELD_MAX_CHARS.saturating_sub(chars.len() - (hi - lo));
+        let ins: Vec<char> = text.chars().take(room).collect();
+        if lo == hi && ins.is_empty() {
+            return false;
+        }
+        let new: String = chars[..lo].iter().chain(ins.iter()).chain(chars[hi..].iter()).collect();
+        self.caret = lo + ins.len();
+        self.anchor = self.caret;
+        let changed = new != *value;
+        *value = new;
+        changed
+    }
+
+    /// Cursor position (character index) nearest to `x` in a field showing `value`.
+    fn char_at(&self, value: &str, r: Rect, x: f32) -> usize {
+        let chars: Vec<char> = value.chars().collect();
+        let from = self.field_scroll.min(chars.len());
+        let x0 = r.x + 9.0;
+        let mut best = (chars.len(), f32::MAX);
+        for i in from..=chars.len() {
+            let w = self.measure(&chars[from..i].iter().collect::<String>(), 15.0);
+            let d = (x0 + w - x).abs();
+            if d < best.1 {
+                best = (i, d);
+            }
+            if x0 + w > x + 20.0 {
+                break;
+            }
+        }
+        best.0
+    }
+
+    fn draw_field(&mut self, id: &str, r: Rect, value: &str, placeholder: &str) {
         let focused = self.focus.as_deref() == Some(id);
         rrect(r, 4.0, if focused { BG } else { PANEL2 });
         rrect_lines(r, 4.0, if focused { ACCENT } else { BORDER });
         let ty = r.y + r.h / 2.0 + 5.0;
-        if value.is_empty() && !focused {
-            self.text(placeholder, r.x + 8.0, ty, 15.0, MUTED);
-        } else {
-            self.text_fit(value, r.x + 8.0, ty, 15.0, TEXT, r.w - 18.0);
+        if !focused {
+            if value.is_empty() {
+                self.text(placeholder, r.x + 8.0, ty, 15.0, MUTED);
+            } else {
+                self.text_fit(value, r.x + 8.0, ty, 15.0, TEXT, r.w - 18.0);
+            }
+            return;
         }
-        if focused && (self.time * 2.0).fract() < 0.6 {
-            let w = self.measure(value, 15.0).min(r.w - 18.0);
-            draw_line(r.x + 9.0 + w, r.y + 6.0, r.x + 9.0 + w, r.y + r.h - 6.0, 1.5, ACCENT);
+        // focused: the part around the cursor, the selection and the cursor
+        let chars: Vec<char> = value.chars().collect();
+        let n = chars.len();
+        let avail = r.w - 18.0;
+        let width = |ui: &Self, a: usize, b: usize| ui.measure(&chars[a..b].iter().collect::<String>(), 15.0);
+        let caret = self.caret.min(n);
+        let mut from = self.field_scroll.min(caret);
+        while from < caret && width(self, from, caret) > avail {
+            from += 1;
+        }
+        while from > 0 && width(self, from - 1, n) <= avail {
+            from -= 1;
+        }
+        self.field_scroll = from;
+        let mut to = from;
+        while to < n && width(self, from, to + 1) <= avail {
+            to += 1;
+        }
+        let (lo, hi) = (self.caret.min(self.anchor).clamp(from, to), self.caret.max(self.anchor).clamp(from, to));
+        if lo < hi {
+            let x0 = r.x + 9.0 + width(self, from, lo);
+            draw_rectangle(x0, r.y + 6.0, width(self, lo, hi), r.h - 12.0, ACCENT_DIM);
+        }
+        self.text(&chars[from..to].iter().collect::<String>(), r.x + 8.0, ty, 15.0, TEXT);
+        if (self.time * 2.0).fract() < 0.6 {
+            let x = r.x + 9.0 + width(self, from, caret);
+            draw_line(x, r.y + 6.0, x, r.y + r.h - 6.0, 1.5, ACCENT);
         }
     }
 
@@ -747,4 +986,28 @@ pub fn heart(cx: f32, cy: f32, s: f32, c: Color) {
 pub fn swatch(r: Rect, c: [u8; 3]) {
     rrect(r, 4.0, col(c));
     rrect_lines(r, 4.0, Color::new(1.0, 1.0, 1.0, 0.18));
+}
+
+/// Start of the word before `at` (spaces before it skipped).
+fn word_start(chars: &[char], at: usize) -> usize {
+    let mut i = at.min(chars.len());
+    while i > 0 && chars[i - 1].is_whitespace() {
+        i -= 1;
+    }
+    while i > 0 && !chars[i - 1].is_whitespace() {
+        i -= 1;
+    }
+    i
+}
+
+/// End of the word after `at` (spaces before it skipped).
+fn word_end(chars: &[char], at: usize) -> usize {
+    let mut i = at.min(chars.len());
+    while i < chars.len() && chars[i].is_whitespace() {
+        i += 1;
+    }
+    while i < chars.len() && !chars[i].is_whitespace() {
+        i += 1;
+    }
+    i
 }

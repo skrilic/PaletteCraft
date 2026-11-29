@@ -82,6 +82,10 @@ python3 -m http.server -d target/web 8080     # serve it locally
   `ui.clicked` fires on release without dragging (a tap), so drags can scroll on touch
   screens; use `ui.pressed_in` for things that are dragged (sliders, crop frame).
   Scroll with `ui.scroll_rows` (row lists) or `ui.scroll_px` (whole panes), not the wheel alone.
+  Keyboard input comes as `Input::edits` (`Edit::{Char, Key(EditKey, shift), Paste}`), read
+  from a macroquad input subscriber (key repeat, modifiers; Cmd on macOS, Ctrl elsewhere).
+  `Ui::text_field` keeps a cursor and selection (`caret`, `anchor`, `field_scroll`); copied
+  text goes to `ui.copied`, which `main` puts on the clipboard (not in the self-test).
 - Compact layout (`App::compact()`, window narrower than `COMPACT_W`): one pane at a time,
   picked in the pane bar (`pane_painting` / `pane_palettes`). Panels lay out by their rect's
   width, so the same panel functions serve both layouts; content scrolled under the bars is
@@ -110,6 +114,13 @@ python3 -m http.server -d target/web 8080     # serve it locally
   Colour levels = seeded k-means++ in Lab (deterministic).
 - `colour.rs` – sRGB/linear/Lab, CIE76 ΔE. `palette.rs` – `Paint`, `Palette`, `Store`,
   45-pigment `LIBRARY` (fixed, brand "General"), JSON persistence through `storage.rs`.
+  A palette `Paint` has a `brand` (empty for typed-in paints, "General" for the general
+  library); `Paint::is_colour` (name, pigment, transparency, brand; no case or surrounding
+  spaces) says which library colour it is. `add_to_palette` does not add one twice; edits
+  in the library editor go to those paints through `App::update_palette_copies` (found once
+  per editing, `App::lib_copies`, cleared by `palettes_changed`), deleting the colour
+  calls `Store::remove_from_palettes`. `Store::fill_paint_brands` gives paints saved without
+  a brand the brand of the colour they are an exact copy of (on load and import).
   The artist's own colours are `Store::library: Vec<LibColour>` (`#[serde(default)]`, saved in
   `palettes.json`; brand, `uses`). `App::library_rows()` builds the filtered, grouped list
   (`LibRow`, `LibGroup`) for both the UI and the self-test; `App::lib_edit` switches the

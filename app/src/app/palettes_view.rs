@@ -246,6 +246,7 @@ impl App {
                 transparency: Transparency::HalfTransparent,
                 color: [128, 128, 128],
                 strength: 1.0,
+                brand: String::new(),
             });
             let i = pal.paints.len() - 1;
             self.select_paint(Some(i));
@@ -359,7 +360,8 @@ impl App {
     fn palette_paint_editor(&mut self, ui: &mut Ui, x: f32, mut y: f32, bw: f32) -> f32 {
         let pi = self.edit_palette.filter(|&i| i < self.store.palettes.len());
         let sel = pi.and_then(|p| self.edit_paint.filter(|&i| i < self.store.palettes[p].paints.len()).map(|i| (p, i)));
-        ui.header("PAINT", x, y);
+        let brand = sel.map(|(p, i)| self.store.palettes[p].paints[i].brand.trim().to_string()).unwrap_or_default();
+        ui.text_fit(&if brand.is_empty() { "PAINT".to_string() } else { format!("PAINT  ({brand})") }, x, y, 13.0, MUTED, bw);
         y += 10.0;
         let Some((p, i)) = sel else {
             let msg = if pi.is_some() { "Select a paint in the list to edit it." } else { "Select a palette first." };
@@ -385,8 +387,18 @@ impl App {
         // keep this paint as a colour of the artist's own library
         if ui.button("save_to_library", Rect::new(x, y, bw, 28.0), "Save to my colour library") {
             let medium = self.store.palettes[p].medium;
-            let colour = LibColour::from_paint(&self.store.palettes[p].paints[i], &self.new_colour_brand(), vec![medium]);
+            let paint = &self.store.palettes[p].paints[i];
+            // a paint of the artist's own brand keeps it; the general ones become the artist's
+            let brand = if paint.brand.trim().is_empty() || palette::same_brand(&paint.brand, palette::GENERAL_BRAND) {
+                self.new_colour_brand()
+            } else {
+                paint.brand.clone()
+            };
+            let colour = LibColour::from_paint(paint, &brand, vec![medium]);
             let name = colour.name.clone();
+            // the palette's paint is now this library colour: editing the colour changes it too
+            self.store.palettes[p].paints[i].brand = brand;
+            self.palettes_changed();
             self.add_lib_colour(colour);
             self.say(format!("Saved {name} to your colour library: set its brand and use above"));
         }
@@ -457,6 +469,7 @@ impl App {
         y = ny;
         if c != before {
             self.lib_last_brand = c.brand.trim().to_string();
+            self.update_palette_copies(li, &before, &c);
             self.store.library[li] = c;
             self.dirty = true;
         }
@@ -492,12 +505,16 @@ impl App {
         }
         let del_r = Rect::new(x + b3 + 6.0, y, b3, 28.0);
         if ui.button("libc_delete", del_r, "Delete") {
+            let colour = &self.store.library[li];
+            let mut used: Vec<String> = self.store.paints_of(colour).iter().map(|&(p, _)| self.store.palettes[p].name.clone()).collect();
+            used.dedup();
+            let what = match used.len() {
+                0 => "No palette uses it. This cannot be undone.".to_string(),
+                n => format!("It is also taken out of {} that use it: {}. This cannot be undone.", if n == 1 { "the palette".to_string() } else { count(n, "palette") }, name_list(&used)),
+            };
             self.ask_delete(
-                format!("Delete \"{}\" from your colour library?", self.store.library[li].name),
-                vec![
-                    ("Palettes that use it keep their own copy. This cannot be undone.".to_string(), TEXT),
-                    (EXPORT_FIRST.to_string(), MUTED),
-                ],
+                format!("Delete \"{}\" from your colour library?", colour.name),
+                vec![(what, TEXT), (EXPORT_FIRST.to_string(), MUTED)],
                 Confirm::DeleteLibColour(li),
             );
         }
@@ -507,8 +524,18 @@ impl App {
         y + 40.0
     }
 
-    /// Adds a copy of library colour `c` to palette `p` and selects it.
+    /// Adds a copy of library colour `c` to palette `p` and selects it; when the palette
+    /// already has it (see `Paint::is_colour`), selects that one instead.
     fn add_to_palette(&mut self, p: usize, c: &LibColour) {
+        if let Some(i) = self.store.palettes[p].paints.iter().position(|x| x.is_colour(c)) {
+            if self.lib_edit.is_none() {
+                self.select_paint(Some(i));
+            }
+            self.paint_scroll = i;
+            let name = self.store.palettes[p].name.clone();
+            self.say(format!("{} {} ({}) is already in {name}", c.name, c.pigment, c.brand_label()));
+            return;
+        }
         let pal = &mut self.store.palettes[p];
         pal.paints.push(c.to_paint());
         let i = pal.paints.len() - 1;
@@ -791,9 +818,16 @@ impl App {
             }
             Confirm::DeleteLibColour(li) if li < self.store.library.len() => {
                 let gone = self.store.library.remove(li);
+                let palettes = self.store.remove_from_palettes(&gone);
                 self.dirty = true;
                 self.select_lib_colour(None);
-                self.say(format!("Deleted {} from your colour library (palettes keep their copies)", gone.name));
+                if palettes.is_empty() {
+                    self.say(format!("Deleted {} from your colour library", gone.name));
+                } else {
+                    self.select_paint(None);
+                    self.palettes_changed();
+                    self.say(format!("Deleted {} from your colour library and from {}", gone.name, name_list(&palettes)));
+                }
             }
             _ => {}
         }

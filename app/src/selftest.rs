@@ -7,7 +7,7 @@ use crate::grid::Overlay;
 use crate::km::{Lighten, MixModel};
 use crate::palette::{Medium, Transparency};
 use crate::recent::PictureSettings;
-use crate::ui::{Input, Ui};
+use crate::ui::{Edit, EditKey, Input, Ui};
 use macroquad::prelude::*;
 use std::collections::{HashSet, VecDeque};
 
@@ -25,6 +25,10 @@ enum Action {
     SliderTo(&'static str, f32),
     Type(&'static str),
     Backspace(u32),
+    /// An editing key in the focused text field (bool: with Shift).
+    Key(EditKey, bool),
+    /// Clipboard text pasted into the focused text field.
+    Paste(&'static str),
     Check(CheckFn),
 }
 
@@ -443,18 +447,28 @@ impl SelfTest {
         q.push_back(Wait(2));
         q.push_back(Check(Box::new(|app, _ui, r| {
             let c = &app.store.library[0];
-            let palette_kept = app.store.palettes.last().is_some_and(|p| p.paints.get(1).is_some_and(|x| x.name == "Crimson"));
+            let in_palette = app.store.palettes.last().and_then(|p| p.paints.get(1));
+            let followed = in_palette.is_some_and(|x| x.is_colour(c) && x.name == "Opera Rose" && x.brand == "Test Brand");
             let ok = c.name == "Opera Rose"
                 && c.pigment == "PR122"
                 && c.brand == "Test Brand"
                 && c.uses == vec![Medium::Watercolor, Medium::Acrylic]
                 && c.transparency == Transparency::HalfTransparent
-                && palette_kept;
+                && followed;
             res(
                 r,
                 "library_edit",
                 ok,
-                format!("edited to {} {} by \"{}\", {}, for {}; the palette's paint stays \"Crimson\" (palettes keep copies)", c.name, c.pigment, c.brand, c.transparency.label(), c.uses_label()),
+                format!(
+                    "edited to {} {} by \"{}\", {}, for {}; the palette's paint it was saved from changed with it ({} by \"{}\")",
+                    c.name,
+                    c.pigment,
+                    c.brand,
+                    c.transparency.label(),
+                    c.uses_label(),
+                    in_palette.map(|x| x.title()).unwrap_or_default(),
+                    in_palette.map(|x| x.brand.as_str()).unwrap_or_default()
+                ),
             );
         })));
         q.push_back(Click("lib_new"));
@@ -530,19 +544,45 @@ impl SelfTest {
             let ok = headers == ["Test Brand", "General"] && ui.rects.contains_key("lib_edit_0") && ui.rects.contains_key("lib_edit_1") && !ui.rects.contains_key("lib_edit_2") && ui.rects.contains_key("lib_row_2");
             res(r, "library_fixed_general", ok, format!("grouped by brand: {}; Edit only on your own colours, not on the general ones", headers.join(", ")));
         })));
+        // Opera Rose is in the palette already (it was saved from it): not added twice
         q.push_back(Click("lib_edit_0"));
         q.push_back(Wait(2));
         q.push_back(Click("libc_add"));
         q.push_back(Wait(2));
         q.push_back(Check(Box::new(|app, _ui, r| {
-            let last = app.store.palettes.last().and_then(|p| p.paints.last());
-            let ok = app.lib_edit == Some(0) && last.is_some_and(|p| p.name == "Opera Rose" && p.pigment == "PR122");
-            res(r, "library_to_palette", ok, format!("Edit opened Opera Rose; \"Add to palette\" added {}", last.map(|p| p.title()).unwrap_or_default()));
+            let p = app.store.palettes.last();
+            let n = p.map_or(0, |p| p.paints.iter().filter(|x| x.name == "Opera Rose").count());
+            let ok = app.lib_edit == Some(0) && n == 1 && p.is_some_and(|p| p.paints.len() == 2);
+            res(r, "library_no_duplicate", ok, format!("Edit opened Opera Rose; \"Add to palette\" did not add it again (in the palette {n} time(s))"));
+        })));
+        // the other colour of the library is added; then editing Opera Rose's colour changes
+        // the palette's copy too
+        q.push_back(Click("lib_edit_1"));
+        q.push_back(Wait(2));
+        q.push_back(Click("libc_add"));
+        q.push_back(Wait(2));
+        q.push_back(Click("libc_add"));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            let p = app.store.palettes.last();
+            let last = p.and_then(|p| p.paints.last());
+            let ok = p.is_some_and(|p| p.paints.len() == 3) && last.is_some_and(|x| x.name == "New colour" && x.brand == "Test Brand");
+            res(r, "library_to_palette", ok, format!("\"Add to palette\" added {} (a second click did not add it again)", last.map(|x| x.title()).unwrap_or_default()));
+        })));
+        q.push_back(Click("lib_edit_0"));
+        q.push_back(Wait(2));
+        q.push_back(SliderTo("libc_rgb_0", 0.0));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            let c = &app.store.library[0];
+            let copy = app.store.palettes.last().and_then(|p| p.paints.iter().find(|x| x.is_colour(c)));
+            let ok = c.color[0] == 0 && copy.is_some_and(|x| x.color == c.color);
+            res(r, "library_edit_updates_palettes", ok, format!("red of Opera Rose set to {}; the palette's copy has {:?}", c.color[0], copy.map(|x| x.color)));
         })));
         q.push_back(Click("libc_delete"));
         q.push_back(Wait(2));
         q.push_back(Check(Box::new(|app, ui, r| {
-            let ok = app.dialog.as_ref().is_some_and(|d| d.confirm == Some(Confirm::DeleteLibColour(0)))
+            let ok = app.dialog.as_ref().is_some_and(|d| d.confirm == Some(Confirm::DeleteLibColour(0)) && d.lines.iter().any(|(l, _)| l.contains("taken out of the palette")))
                 && ui.rects.contains_key("dialog_confirm")
                 && app.store.library.len() == 2;
             res(r, "library_delete_asks", ok, "Delete on a library colour asks first (Cancel / Export first... / Yes, delete it); nothing deleted yet".into());
@@ -550,9 +590,38 @@ impl SelfTest {
         q.push_back(Click("dialog_confirm"));
         q.push_back(Wait(2));
         q.push_back(Check(Box::new(|app, _ui, r| {
-            let kept = app.store.palettes.last().and_then(|p| p.paints.last()).is_some_and(|p| p.name == "Opera Rose");
-            let ok = app.store.library.len() == 1 && app.store.library[0].name == "New colour" && app.lib_edit.is_none() && kept;
-            res(r, "library_delete", ok, format!("Delete, then \"Yes, delete it\" removed Opera Rose from the library ({} left); the palette keeps its copy", app.store.library.len()));
+            let p = app.store.palettes.last();
+            let gone = p.is_some_and(|p| p.paints.len() == 2 && !p.paints.iter().any(|x| x.name == "Opera Rose"));
+            let ok = app.store.library.len() == 1 && app.store.library[0].name == "New colour" && app.lib_edit.is_none() && gone;
+            res(r, "library_delete", ok, format!("Delete, then \"Yes, delete it\" removed Opera Rose from the library ({} left) and from the palette ({} paints left)", app.store.library.len(), p.map_or(0, |p| p.paints.len())));
+        })));
+        // text fields: cursor keys, selection, cut and paste
+        q.push_back(Click("lib_search"));
+        q.push_back(Type("rose"));
+        q.push_back(Key(EditKey::Left, false));
+        q.push_back(Key(EditKey::Left, false));
+        q.push_back(Type("X"));
+        q.push_back(Key(EditKey::Home, false));
+        q.push_back(Key(EditKey::Delete, false));
+        q.push_back(Key(EditKey::WordRight, true));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            let ok = app.lib_search == "oXse";
+            res(r, "text_cursor", ok, format!("typed \"rose\", Left twice, \"X\", Home, Delete: \"{}\"", app.lib_search));
+        })));
+        q.push_back(Key(EditKey::Cut, false));
+        q.push_back(Paste("Opera\nRose"));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let ok = app.lib_search == "Opera Rose" && ui.copied.as_deref() == Some("oXse");
+            res(r, "text_cut_paste", ok, format!("Shift+word right and Cut took the text out, Paste of two lines gave \"{}\"", app.lib_search));
+        })));
+        q.push_back(Key(EditKey::SelectAll, false));
+        q.push_back(Key(EditKey::Backspace, false));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            let ok = app.lib_search.is_empty();
+            res(r, "text_select_all", ok, "Select all and Backspace emptied the search field".into());
         })));
 
         // Switch the painting to acrylic paints.
@@ -843,12 +912,18 @@ impl SelfTest {
                     }
                 }
                 Action::Type(s) => {
-                    self.pending.push_back(Input { mouse: self.mouse, chars: s.chars().collect(), ..Default::default() });
+                    self.pending.push_back(Input { mouse: self.mouse, edits: s.chars().map(Edit::Char).collect(), ..Default::default() });
                 }
                 Action::Backspace(n) => {
                     for _ in 0..n {
-                        self.pending.push_back(Input { mouse: self.mouse, backspace: true, ..Default::default() });
+                        self.pending.push_back(Input { mouse: self.mouse, edits: vec![Edit::Key(EditKey::Backspace, false)], ..Default::default() });
                     }
+                }
+                Action::Key(k, shift) => {
+                    self.pending.push_back(Input { mouse: self.mouse, edits: vec![Edit::Key(k, shift)], ..Default::default() });
+                }
+                Action::Paste(s) => {
+                    self.pending.push_back(Input { mouse: self.mouse, edits: vec![Edit::Paste(s.to_string())], ..Default::default() });
                 }
                 Action::Check(mut f) => f(app, ui, &mut self.results),
             }
