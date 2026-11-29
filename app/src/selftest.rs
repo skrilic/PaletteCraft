@@ -1,6 +1,7 @@
 //! `--self-test`: drives the app with scripted mouse and keyboard input, the way a person would,
 //! and checks from the app's own state that each part of the core loop works.
 
+use crate::app::dialog::Confirm;
 use crate::app::{App, Screen, View};
 use crate::grid::Overlay;
 use crate::km::{Lighten, MixModel};
@@ -540,12 +541,18 @@ impl SelfTest {
         })));
         q.push_back(Click("libc_delete"));
         q.push_back(Wait(2));
-        q.push_back(Click("libc_delete"));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let ok = app.dialog.as_ref().is_some_and(|d| d.confirm == Some(Confirm::DeleteLibColour(0)))
+                && ui.rects.contains_key("dialog_confirm")
+                && app.store.library.len() == 2;
+            res(r, "library_delete_asks", ok, "Delete on a library colour asks first (Cancel / Export first... / Yes, delete it); nothing deleted yet".into());
+        })));
+        q.push_back(Click("dialog_confirm"));
         q.push_back(Wait(2));
         q.push_back(Check(Box::new(|app, _ui, r| {
             let kept = app.store.palettes.last().and_then(|p| p.paints.last()).is_some_and(|p| p.name == "Opera Rose");
             let ok = app.store.library.len() == 1 && app.store.library[0].name == "New colour" && app.lib_edit.is_none() && kept;
-            res(r, "library_delete", ok, format!("Delete (clicked twice) removed Opera Rose from the library ({} left); the palette keeps its copy", app.store.library.len()));
+            res(r, "library_delete", ok, format!("Delete, then \"Yes, delete it\" removed Opera Rose from the library ({} left); the palette keeps its copy", app.store.library.len()));
         })));
 
         // Switch the painting to acrylic paints.
@@ -716,6 +723,64 @@ impl SelfTest {
                 && !ui.rects.contains_key("close_image")
                 && ui.rects.contains_key("open_image");
             res(r, "close_picture", ok, "Close closed the picture: no picture, levels, recipes or clicked spot left; Open picture... is still there".into());
+        })));
+
+        // Export all palettes, delete one (asked first; Cancel keeps it), import the file:
+        // the palette comes back; importing it again adds nothing.
+        q.push_back(Click("tab_palettes"));
+        q.push_back(Wait(2));
+        q.push_back(Click("palette_row_1"));
+        q.push_back(Wait(2));
+        q.push_back(Click("export_palettes"));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            let text = app.palette_file_override.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+            let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+            let n = v["palettes"].as_array().map(|a| a.len()).unwrap_or(0);
+            let ok = v["app"] == "PaletteCraft" && n == app.store.palettes.len() && n > 1;
+            res(r, "palettes_export", ok, format!("Export... wrote all {n} palettes and {} own colours", v["library"].as_array().map(|a| a.len()).unwrap_or(0)));
+        })));
+        q.push_back(Click("delete_palette"));
+        q.push_back(Wait(2));
+        q.push_back(Click("dialog_cancel"));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            let n: usize = std::fs::read_to_string(app.palette_file_override.as_ref().unwrap()).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).and_then(|v| v["palettes"].as_array().map(|a| a.len())).unwrap_or(0);
+            let ok = app.dialog.is_none() && app.store.palettes.len() == n;
+            res(r, "palette_delete_cancel", ok, "Delete asks first; Cancel closes the dialog and keeps the palette".into());
+        })));
+        q.push_back(Click("delete_palette"));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let ok = app.dialog.as_ref().is_some_and(|d| d.confirm == Some(Confirm::DeletePalette(1)) && d.title.contains("Watercolor 2"))
+                && ui.rects.contains_key("dialog_export");
+            res(r, "palette_delete_asks", ok, format!("the dialog asks: {}", app.dialog.as_ref().map(|d| d.title.as_str()).unwrap_or("(none)")));
+        })));
+        q.push_back(Click("dialog_confirm"));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            let ok = app.dialog.is_none() && !app.store.palettes.iter().any(|p| p.name == "Watercolor 2");
+            res(r, "palette_delete", ok, format!("\"Yes, delete it\" deleted Watercolor 2 ({} palettes left)", app.store.palettes.len()));
+        })));
+        q.push_back(Click("import_palettes"));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            let back = app.edit_palette.and_then(|i| app.store.palettes.get(i)).is_some_and(|p| p.name == "Watercolor 2");
+            let shown = app.dialog.as_ref().is_some_and(|d| d.confirm.is_none() && d.lines.first().is_some_and(|l| l.0.contains("Added 1 palette: \"Watercolor 2\"")));
+            res(r, "palettes_import", back && shown, format!("Import... brought Watercolor 2 back, selected it and said: {}", app.dialog.as_ref().and_then(|d| d.lines.first()).map(|l| l.0.as_str()).unwrap_or("(nothing)")));
+        })));
+        q.push_back(Click("dialog_ok"));
+        q.push_back(Wait(2));
+        q.push_back(Click("import_palettes"));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            let ok = app.dialog.as_ref().is_some_and(|d| d.title == "Nothing new to import");
+            res(r, "palettes_import_again", ok, "importing the same file again adds nothing and says so".into());
+        })));
+        q.push_back(Click("dialog_ok"));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            res(r, "dialog_ok", app.dialog.is_none(), "OK closes the dialog".into());
         })));
         SelfTest { queue: q, mouse: vec2(5.0, 5.0), pending: VecDeque::new(), results: Vec::new(), frames: 0 }
     }

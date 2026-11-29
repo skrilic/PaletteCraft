@@ -4,6 +4,7 @@ use super::*;
 use crate::colour::from_hex;
 use crate::km::Lighten;
 use crate::palette::{EXPORT_FILE_NAME, Paint};
+use super::dialog::{Confirm, name_list};
 use crate::ui::{ACCENT, ACCENT_DIM, PANEL2, rrect, swatch};
 
 impl App {
@@ -82,7 +83,6 @@ impl App {
             self.edit_palette = Some(i);
             self.select_paint(None);
             self.select_lib_colour(None);
-            self.confirm_delete = false;
         }
         y += 4.0;
         ui.text("New palette:", x, y + 14.0, 13.0, MUTED);
@@ -152,27 +152,21 @@ impl App {
             }
             self.palettes_changed();
         }
-        let del_label = if self.confirm_delete { "Click again" } else { "Delete" };
         let del = Rect::new(x + half + 6.0, y, half, 28.0);
-        if ui.button("delete_palette", del, del_label) {
-            if self.confirm_delete {
-                let name = self.store.palettes.remove(pi).name;
-                self.say(format!("Deleted palette \"{name}\""));
-                self.edit_palette = if self.store.palettes.is_empty() { None } else { Some(pi.saturating_sub(1)) };
-                self.palette_idx = match self.palette_idx {
-                    Some(c) if c == pi => None,
-                    Some(c) if c > pi => Some(c - 1),
-                    other => other,
-                };
-                self.select_medium(self.medium);
-                self.select_paint(None);
-                self.confirm_delete = false;
-                self.palettes_changed();
-            } else {
-                self.confirm_delete = true;
-            }
-        } else if ui.input.pressed {
-            self.confirm_delete = false;
+        if ui.button("delete_palette", del, "Delete") {
+            let p = &self.store.palettes[pi];
+            let paints = match p.paints.len() {
+                1 => "Its paint".to_string(),
+                n => format!("Its {n} paints"),
+            };
+            self.ask_delete(
+                format!("Delete palette \"{}\"?", p.name),
+                vec![
+                    (format!("{paints} will be gone with it. This cannot be undone."), TEXT),
+                    (EXPORT_FIRST.to_string(), MUTED),
+                ],
+                Confirm::DeletePalette(pi),
+            );
         }
         let mut y = y + 28.0;
         // compact layout: the top bar has no room for the support button
@@ -496,19 +490,16 @@ impl App {
             }
             return y + 40.0;
         }
-        let del_label = if self.lib_confirm_delete { "Click again" } else { "Delete" };
         let del_r = Rect::new(x + b3 + 6.0, y, b3, 28.0);
-        if ui.button("libc_delete", del_r, del_label) {
-            if self.lib_confirm_delete {
-                let gone = self.store.library.remove(li);
-                self.dirty = true;
-                self.select_lib_colour(None);
-                self.say(format!("Deleted {} from your colour library (palettes keep their copies)", gone.name));
-                return y + 40.0;
-            }
-            self.lib_confirm_delete = true;
-        } else if ui.input.pressed && !ui.hovered(del_r) {
-            self.lib_confirm_delete = false;
+        if ui.button("libc_delete", del_r, "Delete") {
+            self.ask_delete(
+                format!("Delete \"{}\" from your colour library?", self.store.library[li].name),
+                vec![
+                    ("Palettes that use it keep their own copy. This cannot be undone.".to_string(), TEXT),
+                    (EXPORT_FIRST.to_string(), MUTED),
+                ],
+                Confirm::DeleteLibColour(li),
+            );
         }
         if ui.button("libc_done", Rect::new(x + 2.0 * (b3 + 6.0), y, b3, 28.0), "Done") {
             self.select_lib_colour(None);
@@ -673,9 +664,16 @@ impl App {
 
     /// "Export...": all palettes and own library colours as a JSON file (desktop: a save
     /// dialog; web: a download).
-    fn export_palettes(&mut self) {
+    pub(super) fn export_palettes(&mut self) {
         let text = self.store.export_json();
         let what = format!("{} and {}", count(self.store.palettes.len(), "palette"), count(self.store.library.len(), "colour"));
+        if let Some(path) = self.palette_file_override.clone() {
+            match std::fs::write(&path, text) {
+                Ok(()) => self.say(format!("Saved \"{}\" ({what})", path.display())),
+                Err(e) => self.say(format!("Could not save the palettes: {e}")),
+            }
+            return;
+        }
         #[cfg(target_arch = "wasm32")]
         {
             crate::web::save_file(EXPORT_FILE_NAME, "application/json", text.as_bytes());
@@ -710,6 +708,13 @@ impl App {
     /// "Import...": chooses an exported file (web: its text arrives a few frames later
     /// through `web::take_palettes`) and adds what it holds.
     fn import_palettes(&mut self) {
+        if let Some(path) = self.palette_file_override.clone() {
+            match std::fs::read_to_string(&path) {
+                Ok(text) => self.import_palettes_text(&text),
+                Err(e) => self.notice("Could not import", vec![(format!("Could not read that file: {e}."), TEXT)]),
+            }
+            return;
+        }
         #[cfg(target_arch = "wasm32")]
         crate::web::open_palettes();
         #[cfg(not(target_arch = "wasm32"))]
@@ -721,30 +726,82 @@ impl App {
             let Some(path) = dialog.pick_file() else { return };
             match std::fs::read_to_string(&path) {
                 Ok(text) => self.import_palettes_text(&text),
-                Err(e) => self.say(format!("Could not read that file: {e}")),
+                Err(e) => self.notice("Could not import", vec![(format!("Could not read that file: {e}."), TEXT)]),
             }
         }
     }
 
-    /// Adds the palettes and colours of an exported file's text, and says what came in.
+    /// Adds the palettes and colours of an exported file's text, selects the first palette
+    /// added, and shows what came in.
     pub fn import_palettes_text(&mut self, text: &str) {
-        match self.store.import_json(text) {
-            Ok(done) if done.palettes + done.colours == 0 => {
-                self.say("Nothing new: those palettes and colours are already here");
+        let first_new = self.store.palettes.len();
+        let done = match self.store.import_json(text) {
+            Ok(done) => done,
+            Err(e) => {
+                self.notice("Could not import", vec![(format!("The file was not imported: {e}."), TEXT)]);
+                return;
             }
-            Ok(done) => {
-                self.palettes_changed();
+        };
+        let already = match done.same {
+            0 => None,
+            1 => Some("1 palette or colour in the file is already here and was left out.".to_string()),
+            n => Some(format!("{n} palettes and colours in the file are already here and were left out.")),
+        };
+        if done.palettes.is_empty() && done.colours.is_empty() {
+            let mut lines = vec![("Everything in this file is already here, so nothing was added.".to_string(), TEXT)];
+            if let Some(a) = already {
+                lines.push((a, MUTED));
+            }
+            self.notice("Nothing new to import", lines);
+            return;
+        }
+        self.palettes_changed();
+        self.select_medium(self.medium);
+        let mut lines = Vec::new();
+        if !done.palettes.is_empty() {
+            self.edit_palette = Some(first_new);
+            self.select_paint(None);
+            self.select_lib_colour(None);
+            lines.push((format!("Added {}: {}.", count(done.palettes.len(), "palette"), name_list(&done.palettes)), TEXT));
+        }
+        if !done.colours.is_empty() {
+            lines.push((format!("Added {} to your colour library: {}.", count(done.colours.len(), "colour"), name_list(&done.colours)), TEXT));
+        }
+        if let Some(a) = already {
+            lines.push((a, MUTED));
+        }
+        self.notice("Palettes imported", lines);
+    }
+
+    /// "Yes, delete it" in the dialog.
+    pub(super) fn confirmed(&mut self, action: Confirm) {
+        match action {
+            Confirm::DeletePalette(pi) if pi < self.store.palettes.len() => {
+                let name = self.store.palettes.remove(pi).name;
+                self.say(format!("Deleted palette \"{name}\""));
+                self.edit_palette = if self.store.palettes.is_empty() { None } else { Some(pi.saturating_sub(1)) };
+                self.palette_idx = match self.palette_idx {
+                    Some(c) if c == pi => None,
+                    Some(c) if c > pi => Some(c - 1),
+                    other => other,
+                };
                 self.select_medium(self.medium);
-                let mut msg = format!("Imported {} and {}", count(done.palettes, "palette"), count(done.colours, "colour"));
-                if done.same > 0 {
-                    msg += &format!(" ({} already here)", done.same);
-                }
-                self.say(msg);
+                self.select_paint(None);
+                self.palettes_changed();
             }
-            Err(e) => self.say(format!("Could not import: {e}")),
+            Confirm::DeleteLibColour(li) if li < self.store.library.len() => {
+                let gone = self.store.library.remove(li);
+                self.dirty = true;
+                self.select_lib_colour(None);
+                self.say(format!("Deleted {} from your colour library (palettes keep their copies)", gone.name));
+            }
+            _ => {}
         }
     }
 }
+
+/// Second paragraph of a delete confirmation.
+const EXPORT_FIRST: &str = "If you may want it back, export your palettes first: \"Export first...\" saves all of them, with your own colours, as a file you can import again.";
 
 /// "1 palette", "3 palettes".
 fn count(n: usize, what: &str) -> String {

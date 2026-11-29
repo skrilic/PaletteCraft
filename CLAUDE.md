@@ -119,7 +119,12 @@ python3 -m http.server -d target/web 8080     # serve it locally
   plus `Store::library` as one JSON file (`Store::export_json` / `import_json`; import only adds:
   identical ones, also earlier "Name (2)" copies, are skipped, a taken name gets " (2)"; a
   plain `palettes.json` imports too). On the web the file comes through palettecraft.js
-  `pc_open_palettes` and `web::take_palettes` (main loop). `recent.rs` – recently opened
+  `pc_open_palettes` and `web::take_palettes` (main loop). `App::palette_file_override` (set by
+  the self-test) replaces both file dialogs with a temp file. `app/dialog.rs`: one modal
+  `App::dialog` (drawn after the About dialog, everything under it covered) for delete
+  confirmations (`Confirm::{DeletePalette, DeleteLibColour}`, buttons `dialog_export`,
+  `dialog_cancel`, `dialog_confirm`; `App::confirmed` deletes) and notices (`dialog_ok`), e.g.
+  the import result. `recent.rs` – recently opened
   pictures with their `PictureSettings` (`recent.json` beside `palettes.json`). `App`
   stores the settings each frame no mouse button is held (`remember_settings`): always as
   `Recent::last` (without crop and clicked spot), and for the open picture, also in

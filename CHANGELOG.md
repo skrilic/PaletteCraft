@@ -3,6 +3,17 @@
 What changed in each version of PaletteCraft (called Painting Colour Assistant up to
 version 0.3.2). The newest version is at the top.
 
+## Unreleased
+
+- **Deleting asks first.** *Delete* on a palette, or on a colour of your own library, now
+  opens a dialog that says what will be gone and that it cannot be undone, with
+  *Export first...* (saves all your palettes as a file, to import again if you want them
+  back), *Cancel* and *Yes, delete it*. Before, a second click on the same button deleted it.
+- **Import says what it did.** *Import...* now shows a dialog listing the palettes and
+  colours it added, how many were already there, or that there was nothing new in the file
+  (before, only a short message at the top, easy to miss). The first palette added is
+  selected.
+
 ## 0.6.0 – 29 November 2026
 
 - **Export and import palettes.** *Export...* on the Palettes screen saves all your palettes

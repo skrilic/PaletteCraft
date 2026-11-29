@@ -406,11 +406,11 @@ struct PaletteFile {
     library: Vec<LibColour>,
 }
 
-/// What an import added.
+/// What an import added: names of the palettes and library colours (as added).
 #[derive(Debug, PartialEq, Default)]
 pub struct Imported {
-    pub palettes: usize,
-    pub colours: usize,
+    pub palettes: Vec<String>,
+    pub colours: Vec<String>,
     /// Palettes and colours left out because the same ones are already there.
     pub same: usize,
 }
@@ -454,8 +454,8 @@ impl Store {
                 continue;
             }
             p.name = free_name(&p.name, |n| self.palettes.iter().any(|q| q.name == n));
+            done.palettes.push(p.name.clone());
             self.palettes.push(p);
-            done.palettes += 1;
         }
         for mut c in file.library {
             if c.uses.is_empty() {
@@ -469,8 +469,8 @@ impl Store {
             }
             let brand = c.brand.clone();
             c.name = free_name(&c.name, |n| self.library.iter().any(|q| q.name == n && q.brand == brand));
+            done.colours.push(c.name.clone());
             self.library.push(c);
-            done.colours += 1;
         }
         Ok(done)
     }
@@ -495,12 +495,12 @@ mod tests {
         });
         let text = s.export_json();
         let before = s.palettes.len();
-        assert_eq!(s.import_json(&text), Ok(Imported { palettes: 0, colours: 0, same: before + 1 }));
+        assert_eq!(s.import_json(&text), Ok(Imported { palettes: vec![], colours: vec![], same: before + 1 }));
         assert_eq!(s.palettes.len(), before);
 
         let mut other = Store { version: 1, palettes: Vec::new(), library: Vec::new() };
         let done = other.import_json(&text).unwrap();
-        assert_eq!((done.palettes, done.colours), (before, 1));
+        assert_eq!((done.palettes.len(), done.colours.len()), (before, 1));
         assert_eq!(other.palettes, s.palettes);
         assert_eq!(other.library, s.library);
     }
@@ -513,9 +513,9 @@ mod tests {
         changed.palettes[0].paints.pop();
         let name = s.palettes[0].name.clone();
         let done = s.import_json(&changed.export_json()).unwrap();
-        assert_eq!(done.palettes, 1);
+        assert_eq!(done.palettes, vec![format!("{name} (2)")]);
         assert_eq!(s.palettes.last().unwrap().name, format!("{name} (2)"));
-        assert_eq!(s.import_json(&changed.export_json()).unwrap().palettes, 0);
+        assert!(s.import_json(&changed.export_json()).unwrap().palettes.is_empty());
         assert!(s.import_json("{\"pictures\": []}").is_err());
         assert!(s.import_json("not json").is_err());
     }
@@ -525,7 +525,7 @@ mod tests {
     fn import_reads_settings_file() {
         let old = r#"{"version":1,"palettes":[{"name":"W","medium":"Watercolor","paints":[]}]}"#;
         let mut s = default_store();
-        assert_eq!(s.import_json(old).unwrap().palettes, 1);
+        assert_eq!(s.import_json(old).unwrap().palettes, vec!["W".to_string()]);
     }
 
     /// palettes.json saved before the colour library existed still loads, with an empty library.

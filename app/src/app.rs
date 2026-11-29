@@ -1,5 +1,6 @@
 //! The two screens: Palettes (build paint palettes) and Painting (study the picture, get recipes).
 
+pub mod dialog;
 mod export;
 mod painting_view;
 mod palettes_view;
@@ -150,7 +151,6 @@ pub struct App {
     pub lib_group: LibGroup,
     /// Colour of the artist's own library open in the editor (index in `store.library`).
     pub lib_edit: Option<usize>,
-    lib_confirm_delete: bool,
     /// Colour just added ("+ New colour" or "Save to my colour library") and not yet saved:
     /// its editor offers Cancel (remove it again) and Save instead of Delete and Done.
     pub lib_unsaved: Option<usize>,
@@ -159,7 +159,6 @@ pub struct App {
     /// Scroll the library list to the edited colour on the next frame.
     lib_reveal: bool,
     paint_scroll: usize,
-    confirm_delete: bool,
 
     pub img: Option<LoadedImage>,
     pub view: View,
@@ -201,6 +200,10 @@ pub struct App {
     status_until: f64,
     /// Where "Export PDF" saves without asking (used by the self-test).
     pub export_path_override: Option<std::path::PathBuf>,
+    /// File "Export..." writes and "Import..." reads instead of asking (self-test).
+    pub palette_file_override: Option<std::path::PathBuf>,
+    /// Confirmation or notice shown over everything (`app/dialog.rs`).
+    pub dialog: Option<dialog::Dialog>,
     last_export_dir: Option<std::path::PathBuf>,
     pub canvas_rect: Rect,
     /// Pictures opened lately, newest first, with their settings (saved only when `persist`).
@@ -237,12 +240,10 @@ impl App {
             lib_brand: None,
             lib_group: LibGroup::Brand,
             lib_edit: None,
-            lib_confirm_delete: false,
             lib_unsaved: None,
             lib_last_brand: String::new(),
             lib_reveal: false,
             paint_scroll: 0,
-            confirm_delete: false,
             img: None,
             view: View::Original,
             value_levels: 5,
@@ -284,6 +285,8 @@ impl App {
             status_until: 0.0,
             canvas_rect: Rect::new(0.0, 0.0, 1.0, 1.0),
             export_path_override: None,
+            palette_file_override: None,
+            dialog: None,
             last_export_dir: None,
             recent: if persist { recent::load() } else { Recent::default() },
             picture_path: None,
@@ -410,7 +413,6 @@ impl App {
     /// Opens colour `i` of the artist's library in the editor (or closes the editor).
     pub fn select_lib_colour(&mut self, i: Option<usize>) {
         self.lib_edit = i.filter(|&i| i < self.store.library.len());
-        self.lib_confirm_delete = false;
         // leaving a new colour for anything else keeps it
         if self.lib_unsaved != self.lib_edit {
             self.lib_unsaved = None;
@@ -892,7 +894,8 @@ impl App {
         clear_background(BG);
         self.update_derived();
         let about_was_open = self.about_open;
-        ui.set_covered(about_was_open);
+        let dialog_was_open = self.dialog.is_some();
+        ui.set_covered(about_was_open || dialog_was_open);
         // Content scrolled up under the bars is covered by them and must not react.
         ui.set_clip_top(Self::content_top());
         match self.screen {
@@ -909,6 +912,7 @@ impl App {
         }
         ui.set_covered(false);
         self.about_dialog(ui, about_was_open);
+        self.dialog(ui, dialog_was_open);
         ui.end();
         self.save_if_needed();
         // A finished change (no button held, e.g. mid slider drag) is kept for this picture.

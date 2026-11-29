@@ -195,6 +195,10 @@ async fn run(args: Args) {
     if test.is_some() {
         // The self-test presses "Export PDF"; save to a temporary file instead of asking.
         app.export_path_override = Some(std::env::temp_dir().join("palettecraft-selftest.pdf"));
+        // ... and "Export..." / "Import..." on the Palettes screen use this file.
+        let palette_file = std::env::temp_dir().join("palettecraft-selftest-palettes.json");
+        let _ = std::fs::remove_file(&palette_file);
+        app.palette_file_override = Some(palette_file);
         // A picture in the recent list (kept in memory only), for the "open recent" step.
         let recent_pic = std::env::temp_dir().join(selftest::RECENT_PICTURE);
         if imgproc::sample_landscape(600, 400).save(&recent_pic).is_ok() {
