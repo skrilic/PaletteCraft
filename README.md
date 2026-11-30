@@ -55,6 +55,10 @@ for every colour, made from the paints in your own palettes.
   with white, or the white ground), then up to two glazes of transparent or
   half-transparent paints, e.g. *"Cobalt Blue, then Crimson, then Lemon Yellow"* with the
   strength of each layer. Small chips beside each recipe show the colour after each layer.
+- **Keyboard** – the palette, paint, colour library and recipe lists and the dropdown
+  menus work with the arrow keys, Page Up / Page Down, Home / End, Enter and Escape: e.g.
+  type a name in the library's search field, press Down and Enter to add that colour, or
+  step through the colour levels of the picture with Up and Down in the recipe list.
 - **Export PDF** – the *Export PDF...* button saves a reference brochure (A4) with the
   original picture, the value study with its percentages, the contour drawing, the chosen
   palette with its mixing chart, and a recipe for every colour level using the chosen

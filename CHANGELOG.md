@@ -3,6 +3,25 @@
 What changed in each version of PaletteCraft (called Painting Colour Assistant up to
 version 0.3.2). The newest version is at the top.
 
+## Unreleased
+
+- **Lists work with the keyboard.** In the palette list, the paint list, the colour library
+  and the recipe list, Up and Down move a row, Page Up and Page Down a page, and Home and
+  End go to the first and the last row; the list scrolls along. Click a list (or just
+  point at it) to give it the keys, and Escape to let go. An orange outline shows the row
+  you are on. Up and Down select the palette or the paint; Enter on a palette uses it for
+  painting. In the colour library, Enter adds the colour to the palette, and Down in its
+  search field goes on to the first colour found: type *cobalt*, press Down and Enter.
+  In the recipe list, Up and Down highlight the colour levels on the picture one after
+  another, and Enter turns the highlight off and on.
+- **Menus work with the keyboard.** Dropdowns (palette, brand, crop shape) open with their
+  current choice highlighted; Up and Down move the highlight, Enter picks it and Escape
+  closes the menu. In the recently opened pictures, Delete or Backspace removes the
+  highlighted picture from the list.
+- **Scroll bars can be dragged.** The bars beside the colour library and the recipe list
+  were only drawn; now their thumb can be dragged, and a click on the bar above or below
+  it moves a page. The paint list has one too when its paints do not fit.
+
 ## 0.7.0 – 29 November 2026
 
 - **A colour is not added to a palette twice.** Adding a library colour that the palette

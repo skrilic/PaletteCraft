@@ -56,7 +56,28 @@ impl App {
         ui.header("YOUR PALETTES", x, y);
         ui.hud("palette_list");
         y += 6.0;
+        // the keyboard: Up and Down select the palette above or below (in the order shown,
+        // by kind of paint), Enter uses it for painting
+        let order: Vec<usize> = Medium::ALL
+            .iter()
+            .flat_map(|&m| self.store.palettes.iter().enumerate().filter(move |(_, p)| p.medium == m).map(|(i, _)| i))
+            .collect();
+        let rows_h: f32 = Medium::ALL.iter().map(|m| 26.0 + 34.0 * self.store.palettes.iter().filter(|p| p.medium == *m).count() as f32).sum();
+        let page = ((screen_height() - Self::content_top()) / 34.0).floor().max(1.0) as usize;
+        let at = self.edit_palette.and_then(|e| order.iter().position(|&i| i == e));
+        let keys = ui.list_keys("palette_rows", Rect::new(x - 6.0, y, bw + 12.0, rows_h), order.len(), page, 0, at, |_| true);
+        if let Some(k) = keys.moved {
+            self.edit_palette = Some(order[k]);
+            self.select_paint(None);
+            self.select_lib_colour(None);
+        }
+        if keys.enter {
+            if let Some(pi) = self.edit_palette.filter(|&i| i < self.store.palettes.len()) {
+                self.use_palette(pi);
+            }
+        }
         let mut pick = None;
+        let mut cursor_row = None;
         for m in Medium::ALL {
             ui.text(m.label(), x, y + 16.0, 13.0, MUTED);
             y += 22.0;
@@ -65,6 +86,12 @@ impl App {
                 ui.mark(&format!("palette_row_{i}"), rr);
                 let sel = self.edit_palette == Some(i);
                 rrect(rr, 5.0, if sel { ACCENT_DIM } else if ui.hovered(rr) { PANEL2 } else { PANEL });
+                if sel {
+                    cursor_row = Some(rr);
+                    if keys.ring {
+                        ui::focus_ring(rr);
+                    }
+                }
                 ui.text_fit(&p.name, rr.x + 10.0, rr.y + 21.0, 15.0, TEXT, 120.0);
                 for (k, paint) in p.paints.iter().take(9).enumerate() {
                     draw_circle(rr.x + 140.0 + k as f32 * 13.0, rr.y + 16.0, 6.0, col(paint.color));
@@ -78,6 +105,9 @@ impl App {
                 y += 34.0;
             }
             y += 4.0;
+        }
+        if let (Some(rr), true) = (cursor_row, keys.moved.is_some() && Self::compact()) {
+            self.pane_show(rr);
         }
         if let Some(i) = pick {
             self.edit_palette = Some(i);
@@ -135,10 +165,7 @@ impl App {
         }
         y += 36.0;
         if ui.button("use_palette", Rect::new(x, y, bw, 30.0), "Use for painting") {
-            self.medium = self.store.palettes[pi].medium;
-            self.palette_idx = Some(pi);
-            self.mix_dirty = true;
-            self.screen = Screen::Painting;
+            self.use_palette(pi);
         }
         y += 36.0;
         let half = bw / 2.0 - 3.0;
@@ -201,6 +228,13 @@ impl App {
         let list = Rect::new(x, y, bw, visible as f32 * 40.0);
         let rows = ui.scroll_rows(list, 40.0, 1);
         self.paint_scroll = self.paint_scroll.saturating_add_signed(rows).min(n.saturating_sub(visible));
+        // the keyboard: Up and Down select the paint above or below
+        let keys = ui.list_keys("paint_rows", list, n, visible, self.paint_scroll, self.edit_paint.filter(|&i| i < n), |_| true);
+        if let Some(i) = keys.moved {
+            self.select_paint(Some(i));
+            self.paint_scroll = ui::scroll_to_show(i, self.paint_scroll, visible);
+        }
+        ui.scrollbar("paint_scrollbar", Rect::new(x + bw + 9.0, list.y, 3.0, list.h), visible, n, &mut self.paint_scroll);
         let mut pick = None;
         for i in (self.paint_scroll..n).take(visible) {
             let p = &self.store.palettes[pi].paints[i];
@@ -208,6 +242,9 @@ impl App {
             ui.mark(&format!("paint_row_{i}"), rr);
             let sel = self.edit_paint == Some(i);
             rrect(rr, 5.0, if sel { ACCENT_DIM } else if ui.hovered(rr) { PANEL2 } else { BG });
+            if sel && keys.ring {
+                ui::focus_ring(rr);
+            }
             draw_circle(rr.x + 22.0, rr.y + 18.0, 13.0, col(p.color));
             draw_circle_lines(rr.x + 22.0, rr.y + 18.0, 13.0, 1.0, Color::new(1.0, 1.0, 1.0, 0.2));
             transparency_mark(rr.x + 22.0, rr.y + 18.0, p.transparency);
@@ -575,7 +612,10 @@ impl App {
         let sw = (bw * 0.55).floor();
         if ui.text_field("lib_search", Rect::new(x, y, sw - 6.0, 30.0), &mut self.lib_search, "Search name, code") {
             self.lib_scroll = 0;
+            self.lib_cursor = None;
         }
+        // Down in the search field goes on to the first colour of the list
+        let from_search = ui.field_down("lib_search");
         let brands = self.library_brands();
         let mut names = vec!["All brands".to_string()];
         names.extend(brands.iter().cloned());
@@ -583,6 +623,7 @@ impl App {
         if let Some(k) = ui.dropdown("lib_brand", Rect::new(x + sw, y, bw - sw, 30.0), &label, &names) {
             self.lib_brand = if k == 0 { None } else { Some(names[k].clone()) };
             self.lib_scroll = 0;
+            self.lib_cursor = None;
         }
         y += 36.0;
         // use filter
@@ -591,6 +632,7 @@ impl App {
         if let Some(k) = ui.segmented("lib_use", Rect::new(x, y, bw + 3.0, 26.0), &uses, cur) {
             self.lib_use = if k == 0 { None } else { Some(Medium::ALL[k - 1]) };
             self.lib_scroll = 0;
+            self.lib_cursor = None;
         }
         y += 32.0;
         // grouping
@@ -600,6 +642,7 @@ impl App {
         if let Some(k) = ui.segmented("lib_group", Rect::new(x + 76.0, y, bw - 73.0, 26.0), &labels, cur) {
             self.lib_group = LibGroup::ALL[k];
             self.lib_scroll = 0;
+            self.lib_cursor = None;
         }
         y += 34.0;
         let rows = self.library_rows();
@@ -619,15 +662,48 @@ impl App {
             }
         }
         self.lib_scroll = if compact { 0 } else { self.lib_scroll.min(rows.len().saturating_sub(visible)) };
+        // the keyboard: Up and Down move the cursor over the colours (not the group
+        // headers), Enter adds the colour to the palette like a click
+        let is_colour = |i: usize| matches!(rows[i], LibRow::Colour { .. });
+        let (first, page) = if compact {
+            let shown = ((Self::content_top() - y) / row_h).ceil().max(0.0) as usize;
+            (shown, ((screen_height() - Self::content_top()) / row_h).floor().max(1.0) as usize)
+        } else {
+            (self.lib_scroll, visible)
+        };
+        let mut keys = ui.list_keys("lib_rows", list, rows.len(), page, first, self.lib_cursor, is_colour);
+        if from_search {
+            keys.moved = (0..rows.len()).find(|&i| is_colour(i));
+            ui.focus_list("lib_rows");
+            keys.ring = true;
+        }
+        let mut add = None;
+        if let Some(c) = keys.moved {
+            self.lib_cursor = Some(c);
+            if !compact {
+                self.lib_scroll = ui::scroll_to_show(c, self.lib_scroll, visible);
+                // a group's header stays in view above its first colour
+                if c > 0 && self.lib_scroll == c && !is_colour(c - 1) {
+                    self.lib_scroll = c - 1;
+                }
+            }
+        }
+        if keys.enter {
+            if let Some(LibRow::Colour { colour, .. }) = self.lib_cursor.and_then(|c| rows.get(c)) {
+                add = Some(colour.clone());
+            }
+        }
+        if !compact {
+            ui.scrollbar("lib_scrollbar", Rect::new(x + bw + 9.0, list.y, 3.0, list.h), visible, rows.len(), &mut self.lib_scroll);
+        }
         if rows.iter().all(|r| matches!(r, LibRow::Header(..))) {
             ui.text_fit("No colours match the search and filters.", x, y + 20.0, 14.0, MUTED, bw);
         }
-        let mut add = None;
         let mut edit = None;
         let mut k = 0;
         let edit_w = 46.0;
-        for (row, item) in rows.iter().skip(self.lib_scroll).take(visible).enumerate() {
-            let rr = Rect::new(x - 6.0, y + row as f32 * row_h, bw + 12.0, row_h - 2.0);
+        for (row, item) in rows.iter().enumerate().skip(self.lib_scroll).take(visible) {
+            let rr = Rect::new(x - 6.0, y + (row - self.lib_scroll) as f32 * row_h, bw + 12.0, row_h - 2.0);
             match item {
                 LibRow::Header(name, n) => {
                     ui.text_fit(&format!("{}  ({n})", name.to_uppercase()), rr.x + 6.0, rr.y + 19.0, 12.0, ACCENT, bw - 10.0);
@@ -640,6 +716,14 @@ impl App {
                         rrect(rr, 4.0, ACCENT_DIM);
                     } else if ui.hovered(rr) {
                         rrect(rr, 4.0, PANEL2);
+                    }
+                    if self.lib_cursor == Some(row) {
+                        if keys.ring {
+                            ui::focus_ring(rr);
+                        }
+                        if keys.moved.is_some() && compact {
+                            self.pane_show(rr);
+                        }
                     }
                     draw_circle(rr.x + 16.0, rr.y + 13.0, 9.0, col(colour.color));
                     transparency_mark(rr.x + 16.0, rr.y + 13.0, colour.transparency);
@@ -661,10 +745,12 @@ impl App {
                         on_edit = er.contains(ui.input.mouse);
                         if ui.button(&format!("lib_edit_{k}"), er, "Edit") {
                             edit = Some(*ci);
+                            self.lib_cursor = Some(row);
                         }
                     }
                     if !on_edit && ui.clicked(rr) {
                         add = Some(colour.clone());
+                        self.lib_cursor = Some(row);
                     }
                     k += 1;
                 }
@@ -678,13 +764,6 @@ impl App {
                 Some(p) => self.add_to_palette(p, &c),
                 None => self.say("Select a palette first"),
             }
-        }
-        if !compact && rows.len() > visible {
-            let track = Rect::new(x + bw + 9.0, list.y, 3.0, list.h);
-            draw_rectangle(track.x, track.y, track.w, track.h, PANEL2);
-            let th = track.h * visible as f32 / rows.len() as f32;
-            let ty = track.y + (track.h - th) * self.lib_scroll as f32 / rows.len().saturating_sub(visible).max(1) as f32;
-            draw_rectangle(track.x, ty, track.w, th, MUTED);
         }
         list.y + list.h
     }

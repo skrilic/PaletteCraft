@@ -227,6 +227,7 @@ impl App {
             self.colours = None;
             self.highlight = None;
             self.recipe_scroll = 0;
+            self.recipe_cursor = None;
             self.view = View::Colours;
             self.tex_dirty = true;
         }
@@ -721,13 +722,32 @@ impl App {
         let max_scroll = total.saturating_sub(visible);
         let rows = ui.scroll_rows(list, row_h, 1);
         self.recipe_scroll = self.recipe_scroll.saturating_add_signed(rows).min(max_scroll);
-        let nvals = self.value_levels as usize;
+        // the keyboard: Up and Down highlight the colour level above or below on the
+        // picture, Enter turns the highlight off and on (like a click on the row)
+        let cursor = self.highlight.or(self.recipe_cursor).filter(|&i| i < total);
+        let keys = ui.list_keys("recipe_list", list, total, visible, self.recipe_scroll, cursor, |_| true);
         let mut clicked = None;
+        if let Some(i) = keys.moved {
+            self.recipe_cursor = Some(i);
+            self.highlight = Some(i);
+            self.view = View::Colours;
+            self.tex_dirty = true;
+            self.recipe_scroll = ui::scroll_to_show(i, self.recipe_scroll, visible);
+        } else if keys.enter {
+            clicked = cursor;
+        }
+        let track = Rect::new(r.x + r.w - 6.0, y, 3.0, visible as f32 * row_h);
+        ui.scrollbar("recipe_scrollbar", track, visible, total, &mut self.recipe_scroll);
+        let nvals = self.value_levels as usize;
+        let cursor = self.highlight.or(self.recipe_cursor).filter(|_| keys.ring);
         for (row, i) in (self.recipe_scroll..total).take(visible).enumerate() {
             let rr = Rect::new(x - 6.0, y + row as f32 * row_h, bw + 12.0, row_h - 4.0);
             ui.mark(&format!("recipe_row_{i}"), rr);
             let hl = self.highlight == Some(i);
             rrect(rr, 6.0, if hl { ACCENT_DIM } else if ui.hovered(rr) { PANEL2 } else { BG });
+            if cursor == Some(i) {
+                ui::focus_ring(rr);
+            }
             let sx = rr.x + 6.0;
             let sh = rr.h - 12.0;
             swatch(Rect::new(sx, rr.y + 6.0, 24.0, sh), c.srgb[i]);
@@ -757,15 +777,9 @@ impl App {
                 clicked = Some(i);
             }
         }
-        if total > visible {
-            let track = Rect::new(r.x + r.w - 6.0, y, 3.0, visible as f32 * row_h);
-            draw_rectangle(track.x, track.y, track.w, track.h, PANEL2);
-            let th = track.h * visible as f32 / total as f32;
-            let ty = track.y + (track.h - th) * self.recipe_scroll as f32 / max_scroll.max(1) as f32;
-            draw_rectangle(track.x, ty, track.w, th, MUTED);
-        }
         if let Some(i) = clicked {
             self.highlight = if self.highlight == Some(i) { None } else { Some(i) };
+            self.recipe_cursor = Some(i);
             self.view = View::Colours;
             self.tex_dirty = true;
         }

@@ -144,7 +144,10 @@ pub struct App {
     pub edit_paint: Option<usize>,
     hex_edit: String,
     pub lib_search: String,
-    lib_scroll: usize,
+    /// First row shown of the colour library list.
+    pub lib_scroll: usize,
+    /// Row of the colour library list (in `library_rows`) with the keyboard cursor: Enter adds it.
+    pub lib_cursor: Option<usize>,
     /// Colour library filters: kind of paint (None = all) and brand (None = all, kept as text).
     pub lib_use: Option<Medium>,
     pub lib_brand: Option<String>,
@@ -161,7 +164,8 @@ pub struct App {
     /// Palette paints (palette, paint) that are the library colour being edited (index
     /// first): its changes are copied into them. Found again when the palettes change.
     lib_copies: Option<(usize, Vec<(usize, usize)>)>,
-    paint_scroll: usize,
+    /// First row shown of the paint list.
+    pub paint_scroll: usize,
 
     pub img: Option<LoadedImage>,
     pub view: View,
@@ -197,7 +201,10 @@ pub struct App {
     /// Recipes as mixtures or as glazes (transparent layers).
     pub method: Method,
     pub picked: Option<Picked>,
-    recipe_scroll: usize,
+    /// First row shown of the recipe list.
+    pub recipe_scroll: usize,
+    /// Recipe row with the keyboard cursor (the highlighted colour level when there is one).
+    pub recipe_cursor: Option<usize>,
 
     status: String,
     status_until: f64,
@@ -239,6 +246,7 @@ impl App {
             hex_edit: String::new(),
             lib_search: String::new(),
             lib_scroll: 0,
+            lib_cursor: None,
             lib_use: None,
             lib_brand: None,
             lib_group: LibGroup::Brand,
@@ -285,6 +293,7 @@ impl App {
             method: Method::Mix,
             picked: None,
             recipe_scroll: 0,
+            recipe_cursor: None,
             status: String::new(),
             status_until: 0.0,
             canvas_rect: Rect::new(0.0, 0.0, 1.0, 1.0),
@@ -353,6 +362,14 @@ impl App {
 
     pub fn current_palette(&self) -> Option<&Palette> {
         self.palette_idx.and_then(|i| self.store.palettes.get(i))
+    }
+
+    /// "Use for painting" (or Enter in the palette list): palette `pi` on the Painting screen.
+    fn use_palette(&mut self, pi: usize) {
+        self.medium = self.store.palettes[pi].medium;
+        self.palette_idx = Some(pi);
+        self.mix_dirty = true;
+        self.screen = Screen::Painting;
     }
 
     fn new_palette(&mut self, medium: Medium) {
@@ -536,6 +553,7 @@ impl App {
         self.picked = None;
         self.recipes.clear();
         self.recipe_scroll = 0;
+        self.recipe_cursor = None;
     }
 
     fn apply_crop(&mut self) {
@@ -916,6 +934,17 @@ impl App {
     /// Top of the screen's content: under the top bar, and the pane bar when compact.
     fn content_top() -> f32 {
         if Self::compact() { TOP_BAR + PANE_BAR } else { TOP_BAR }
+    }
+
+    /// Compact layout: scrolls the pane so that `r` (a row the keyboard cursor just moved
+    /// to) is in view; the pane clamps the scroll when it is drawn.
+    fn pane_show(&mut self, r: Rect) {
+        let (top, bottom) = (Self::content_top(), screen_height());
+        if r.y < top {
+            self.pane_scroll -= top - r.y;
+        } else if r.y + r.h > bottom {
+            self.pane_scroll += r.y + r.h - bottom;
+        }
     }
 
     pub fn frame(&mut self, ui: &mut Ui) {

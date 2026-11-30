@@ -2,7 +2,7 @@
 //! data and checking for updates, implemented in `web/palettecraft.js` (a miniquad plugin).
 
 /// Must equal `version` in web/palettecraft.js; miniquad logs a mismatch in the console.
-const PLUGIN_VERSION: u32 = 7;
+const PLUGIN_VERSION: u32 = 8;
 
 #[link(wasm_import_module = "env")]
 unsafe extern "C" {
@@ -29,6 +29,7 @@ unsafe extern "C" {
         placeholder_len: usize,
     ) -> i32;
     fn pc_text_field_take(out: *mut u8);
+    fn pc_blur_field();
     fn pc_frame_end();
     fn pc_open_url(url: *const u8, url_len: usize);
     fn pc_check_update(url: *const u8, url_len: usize);
@@ -146,6 +147,12 @@ pub fn text_field(id: &str, r: macroquad::math::Rect, value: &str, placeholder: 
         String::from_utf8_lossy(&out).into_owned()
     });
     (focused, typed)
+}
+
+/// Takes the keyboard focus from the browser input of the focused text field (back to the
+/// app's canvas), e.g. when Down goes on from the field to the list under it.
+pub fn blur_field() {
+    unsafe { pc_blur_field() }
 }
 
 /// Opens `url` in a new browser tab.

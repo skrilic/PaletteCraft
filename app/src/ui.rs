@@ -20,6 +20,11 @@ pub const BAD: Color = Color::new(0.93, 0.45, 0.42, 1.0);
 /// How far (px) the pointer may move between press and release and still count as a tap.
 pub const TAP_SLOP: f32 = 10.0;
 
+/// Scroll bars: how far (px) on each side of the thin bar a press still takes it...
+pub const SCROLLBAR_GRAB: f32 = 5.0;
+/// ...and the shortest its thumb gets (px), so that it can be grabbed in a long list.
+pub const SCROLLBAR_MIN_THUMB: f32 = 24.0;
+
 #[derive(Default, Clone, Debug)]
 pub struct Input {
     pub mouse: Vec2,
@@ -28,8 +33,36 @@ pub struct Input {
     pub wheel: f32,
     /// Typing and editing keys for the focused text field, in the order they came.
     pub edits: Vec<Edit>,
+    /// Keys that move in a list or an open menu, in the order they came (held keys repeat).
+    pub nav: Vec<Nav>,
     pub enter: bool,
     pub escape: bool,
+}
+
+/// A key that moves the cursor of a list or the highlighted item of an open menu, or removes
+/// a menu item (Delete or Backspace). Enter and Escape are `Input::enter` and `Input::escape`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Nav {
+    Up,
+    Down,
+    PageUp,
+    PageDown,
+    /// Home, or Cmd+Up on macOS.
+    Home,
+    /// End, or Cmd+Down on macOS.
+    End,
+    Delete,
+}
+
+/// What the keyboard did to a list this frame (see `Ui::list_keys`).
+#[derive(Default, Clone, Copy, Debug)]
+pub struct ListKeys {
+    /// The cursor moved to this row.
+    pub moved: Option<usize>,
+    /// Enter was pressed on the cursor's row (`moved`, or the cursor given).
+    pub enter: bool,
+    /// The list has the keyboard and it is being used: draw the cursor's row with `focus_ring`.
+    pub ring: bool,
 }
 
 /// Something typed into a text field.
@@ -65,10 +98,11 @@ thread_local! {
     static KEY_EVENTS: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
 }
 
-/// Collects the key and character events of one frame as `Edit`s.
+/// Collects the key and character events of one frame as `Edit`s and `Nav` keys.
 #[derive(Default)]
 struct KeyEvents {
     edits: Vec<Edit>,
+    nav: Vec<Nav>,
 }
 
 /// The shortcut modifier: Cmd on macOS, Ctrl elsewhere (Ctrl+Alt is AltGr there, which types).
@@ -96,6 +130,20 @@ impl miniquad::EventHandler for KeyEvents {
 
     fn key_down_event(&mut self, key: KeyCode, mods: miniquad::KeyMods, _repeat: bool) {
         let mac = cfg!(target_os = "macos");
+        // for lists and menus; a focused text field takes the same keys as edits below
+        let nav = match key {
+            KeyCode::Up if mac && mods.logo => Some(Nav::Home),
+            KeyCode::Down if mac && mods.logo => Some(Nav::End),
+            KeyCode::Up => Some(Nav::Up),
+            KeyCode::Down => Some(Nav::Down),
+            KeyCode::PageUp => Some(Nav::PageUp),
+            KeyCode::PageDown => Some(Nav::PageDown),
+            KeyCode::Home => Some(Nav::Home),
+            KeyCode::End => Some(Nav::End),
+            KeyCode::Delete | KeyCode::Backspace => Some(Nav::Delete),
+            _ => None,
+        };
+        self.nav.extend(nav);
         let shift = mods.shift;
         let k = match key {
             KeyCode::Left | KeyCode::Right if mac && mods.logo => if key == KeyCode::Left { EditKey::Home } else { EditKey::End },
@@ -146,6 +194,7 @@ impl Input {
             pressed: is_mouse_button_pressed(MouseButton::Left),
             wheel: wy.clamp(-3.0, 3.0),
             edits: keys.edits,
+            nav: keys.nav,
             enter: is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::KpEnter),
             escape: is_key_pressed(KeyCode::Escape),
         }
@@ -161,6 +210,9 @@ pub struct Popup {
     pub removable: usize,
     /// Width that fits the items (at least the anchor's).
     pub w: f32,
+    /// Highlighted item: Enter picks it. The arrow keys move it, and so does the pointer
+    /// moving over the items; a dropdown opens with its current choice highlighted.
+    pub hot: Option<usize>,
 }
 
 /// What was done with a popup item.
@@ -218,6 +270,18 @@ pub struct Ui {
     field_scroll: usize,
     /// Text copied or cut from a field this frame, for the system clipboard (see `main`).
     pub copied: Option<String>,
+    /// List that takes the arrow keys, Enter and Escape (see `list_keys`); while it is
+    /// `None`, the list under the pointer does.
+    pub list_focus: Option<String>,
+    /// The keyboard was used on a list or menu since the last press: its cursor is shown.
+    focus_visible: bool,
+    /// When this frame began, no text field had the keyboard and no menu was open.
+    keys_to_lists: bool,
+    /// Text field that had the keyboard when this frame began.
+    field_at_start: Option<String>,
+    /// How far below the top of its thumb the scroll bar being dragged was grabbed (px);
+    /// `None` when the press was on the bar beside the thumb (a page).
+    scroll_grab: Option<f32>,
 }
 
 impl Ui {
@@ -249,6 +313,11 @@ impl Ui {
             anchor: 0,
             field_scroll: 0,
             copied: None,
+            list_focus: None,
+            focus_visible: false,
+            keys_to_lists: true,
+            field_at_start: None,
+            scroll_grab: None,
         }
     }
 
@@ -276,6 +345,18 @@ impl Ui {
         self.time += dt;
         self.prev_rects = std::mem::take(&mut self.rects);
         self.prev_hud = std::mem::take(&mut self.hud);
+        // a text field or list not drawn last frame (another screen or pane) lets go of the keyboard
+        if self.focus.as_ref().is_some_and(|f| !self.prev_rects.contains_key(f)) {
+            self.focus = None;
+        }
+        if self.list_focus.as_ref().is_some_and(|f| !self.prev_rects.contains_key(f)) {
+            self.list_focus = None;
+        }
+        self.field_at_start = self.focus.clone();
+        self.keys_to_lists = self.focus.is_none() && self.popup.is_none();
+        if self.input.pressed {
+            self.focus_visible = false;
+        }
         self.tooltip = None;
         self.block = self.popup.as_ref().map(|p| popup_rect(p));
         // While a popup is open, a press or tap goes to the popup only.
@@ -286,6 +367,15 @@ impl Ui {
     }
 
     pub fn end(&mut self) {
+        self.popup_keys();
+        // the pointer moving over an item highlights it (one resting there does not take
+        // the highlight back from the arrow keys)
+        let moved = self.mouse_delta != Vec2::ZERO || self.input.pressed || self.tap;
+        if let Some(p) = self.popup.as_mut().filter(|_| moved) {
+            let r = popup_rect(p);
+            let over = (0..p.items.len()).find(|&i| Rect::new(r.x, r.y + 4.0 + i as f32 * 28.0, r.w, 28.0).contains(self.input.mouse));
+            p.hot = over.or(p.hot);
+        }
         if let Some(p) = &self.popup {
             let r = popup_rect(p);
             draw_rectangle(r.x + 3.0, r.y + 4.0, r.w, r.h, Color::new(0.0, 0.0, 0.0, 0.35));
@@ -297,11 +387,11 @@ impl Ui {
                 self.rects.insert(format!("{}#{}", p.id, i), ir);
                 let removable = i < p.removable;
                 let xr = Rect::new(ir.x + ir.w - REMOVE_W, ir.y, REMOVE_W, ir.h);
-                if ir.contains(self.input.mouse) {
+                if p.hot == Some(i) {
                     draw_rectangle(ir.x + 2.0, ir.y, ir.w - 4.0, ir.h, PANEL3);
-                    if self.tap {
-                        chosen = Some(if removable && xr.contains(self.input.mouse) { Pick::Remove(i) } else { Pick::Item(i) });
-                    }
+                }
+                if ir.contains(self.input.mouse) && self.tap {
+                    chosen = Some(if removable && xr.contains(self.input.mouse) { Pick::Remove(i) } else { Pick::Item(i) });
                 }
                 if removable {
                     self.rects.insert(format!("{}#{}:remove", p.id, i), xr);
@@ -495,6 +585,151 @@ impl Ui {
             }
         }
         rows
+    }
+
+    /// Scroll bar beside a list that shows `visible` of its `total` rows from row `*scroll`,
+    /// drawn in the thin `track`: its thumb can be dragged, and a press on the bar above or
+    /// below the thumb moves a page. Registers the bar, with the room to grab it, under `id`.
+    pub fn scrollbar(&mut self, id: &str, track: Rect, visible: usize, total: usize, scroll: &mut usize) {
+        let max = total.saturating_sub(visible);
+        if max == 0 {
+            return;
+        }
+        let grab = Rect::new(track.x - SCROLLBAR_GRAB, track.y, track.w + 2.0 * SCROLLBAR_GRAB, track.h);
+        self.mark(id, grab);
+        let th = (track.h * visible as f32 / total as f32).max(SCROLLBAR_MIN_THUMB).min(track.h);
+        let span = (track.h - th).max(1.0);
+        let top = |s: usize| track.y + span * s.min(max) as f32 / max as f32;
+        if self.pressed_in(grab) {
+            self.active = Some(id.to_string());
+            // the press is not a tap on a row beside the bar when it is let go
+            self.dragged = true;
+            let (y, ty) = (self.input.mouse.y, top(*scroll));
+            self.scroll_grab = if y < ty {
+                *scroll = scroll.saturating_sub(visible.max(1));
+                None
+            } else if y > ty + th {
+                *scroll = (*scroll + visible.max(1)).min(max);
+                None
+            } else {
+                Some(y - ty)
+            };
+        }
+        let held = self.active.as_deref() == Some(id) && self.input.down;
+        if let (true, Some(g)) = (held, self.scroll_grab) {
+            let t = ((self.input.mouse.y - g - track.y) / span).clamp(0.0, 1.0);
+            *scroll = (t * max as f32).round() as usize;
+        }
+        *scroll = (*scroll).min(max);
+        draw_rectangle(track.x, track.y, track.w, track.h, PANEL2);
+        let lit = held || self.hovered(grab);
+        let (tx, tw) = if lit { (track.x - 1.0, track.w + 2.0) } else { (track.x, track.w) };
+        draw_rectangle(tx, top(*scroll), tw, th, if lit { TEXT } else { MUTED });
+    }
+
+    // ---------- keyboard for lists ----------
+
+    /// Keyboard of a list of `n` rows laid out in `r`, `page` of them on screen from row
+    /// `first`, with its cursor on row `cursor`; only rows for which `pick` is true take the
+    /// cursor (not group headers). The list takes the keyboard when pressed or scrolled with
+    /// the wheel; while no list has it, the list under the pointer gets the keys. Up and Down
+    /// move the cursor a row, Page Up and Page Down a page, Home and End to the first and the
+    /// last row (a cursor not yet placed starts on the first row shown); Enter is for the
+    /// cursor's row; Escape lets go of the keyboard. Nothing happens while a text field has
+    /// the keyboard, a menu is open or a dialog covers the list. Registers `r` under `id`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn list_keys(&mut self, id: &str, r: Rect, n: usize, page: usize, first: usize, cursor: Option<usize>, pick: impl Fn(usize) -> bool) -> ListKeys {
+        self.mark(id, r);
+        if self.pressed_in(r) || (self.hovered(r) && self.input.wheel != 0.0) {
+            self.list_focus = Some(id.to_string());
+        }
+        let mine = match &self.list_focus {
+            Some(f) => f == id,
+            None => self.hovered(r),
+        };
+        let mut out = ListKeys::default();
+        if mine && n > 0 && self.keys_to_lists && self.focus.is_none() && self.popup.is_none() && !self.covered {
+            let start = cursor.filter(|&c| c < n && pick(c));
+            let mut at = start;
+            for k in std::mem::take(&mut self.input.nav) {
+                at = list_move(k, at, n, page, first, &pick);
+                self.focus_list(id);
+            }
+            if at != start {
+                out.moved = at;
+            }
+            let focused = self.list_focus.as_deref() == Some(id);
+            if focused && at.is_some() && std::mem::take(&mut self.input.enter) {
+                out.enter = true;
+                self.focus_visible = true;
+            }
+            if focused && std::mem::take(&mut self.input.escape) {
+                self.list_focus = None;
+            }
+        }
+        out.ring = self.focus_visible && self.focus.is_none() && self.list_focus.as_deref() == Some(id);
+        out
+    }
+
+    /// Gives list `id` the keyboard, with its cursor shown.
+    pub fn focus_list(&mut self, id: &str) {
+        self.list_focus = Some(id.to_string());
+        self.focus_visible = true;
+    }
+
+    /// Down was pressed in text field `id`, which had the keyboard when this frame began: the
+    /// field lets go of the keyboard, for the list under it to take (see `focus_list`).
+    pub fn field_down(&mut self, id: &str) -> bool {
+        if self.field_at_start.as_deref() != Some(id) {
+            return false;
+        }
+        let Some(k) = self.input.nav.iter().position(|n| *n == Nav::Down) else { return false };
+        self.input.nav.remove(k);
+        if self.focus.as_deref() == Some(id) {
+            self.focus = None;
+            #[cfg(target_arch = "wasm32")]
+            crate::web::blur_field();
+        }
+        true
+    }
+
+    /// Keys for the menu that was open when this frame began: Up and Down (Page Up and Down,
+    /// Home and End) move its highlighted item, Enter picks it, Delete or Backspace removes it
+    /// where it has a ×, Escape closes the menu.
+    fn popup_keys(&mut self) {
+        if self.block.is_none() {
+            return;
+        }
+        let Some(p) = self.popup.as_mut() else { return };
+        let last = p.items.len().saturating_sub(1);
+        let mut pick = None;
+        for k in std::mem::take(&mut self.input.nav) {
+            self.focus_visible = true;
+            p.hot = match k {
+                Nav::Up => Some(p.hot.map_or(last, |h| h.saturating_sub(1))),
+                Nav::Down => Some(p.hot.map_or(0, |h| (h + 1).min(last))),
+                Nav::Home | Nav::PageUp => Some(0),
+                Nav::End | Nav::PageDown => Some(last),
+                Nav::Delete => {
+                    if let Some(h) = p.hot.filter(|&h| h < p.removable) {
+                        pick = Some(Pick::Remove(h));
+                    }
+                    p.hot
+                }
+            };
+        }
+        if std::mem::take(&mut self.input.enter) {
+            if let Some(h) = p.hot {
+                pick = Some(Pick::Item(h));
+            }
+        }
+        let close = std::mem::take(&mut self.input.escape) || matches!(pick, Some(Pick::Item(_)));
+        if let Some(pick) = pick {
+            self.popup_result = Some((p.id.clone(), pick));
+        }
+        if close {
+            self.popup = None;
+        }
     }
 
     // ---------- drawing helpers ----------
@@ -855,7 +1090,8 @@ impl Ui {
         rrect_lines(r, 5.0, BORDER);
         self.text_fit(label, r.x + 10.0, r.y + r.h / 2.0 + 5.0, 15.0, TEXT, r.w - 34.0);
         down_arrow(r.x + r.w - 16.0, r.y + r.h / 2.0);
-        match self.popup_on_click(id, r, r, || (items.to_vec(), 0)) {
+        let current = items.iter().position(|s| s == label);
+        match self.popup_on_click(id, r, r, current, || (items.to_vec(), 0)) {
             Some(Pick::Item(i)) => Some(i),
             _ => None,
         }
@@ -869,19 +1105,21 @@ impl Ui {
         let open = self.popup.as_ref().is_some_and(|p| p.id == id);
         rrect(r, 5.0, if self.hovered(r) || open { PANEL3 } else { PANEL2 });
         down_arrow(r.x + r.w / 2.0, r.y + r.h / 2.0);
-        self.popup_on_click(id, r, anchor, items)
+        self.popup_on_click(id, r, anchor, None, items)
     }
 
     /// Replaces the items of the open popup `id` (after one was removed), keeping it open.
     pub fn set_popup_items(&mut self, id: &str, items: Vec<String>, removable: usize) {
         if let Some(p) = self.popup.as_mut().filter(|p| p.id == id && !items.is_empty()) {
+            p.hot = p.hot.map(|h| h.min(items.len() - 1));
             p.items = items;
             p.removable = removable;
         }
     }
 
-    /// Opens the popup `id` when `r` is clicked; returns what was done with an item, once.
-    fn popup_on_click(&mut self, id: &str, r: Rect, anchor: Rect, items: impl FnOnce() -> (Vec<String>, usize)) -> Option<Pick> {
+    /// Opens the popup `id` when `r` is clicked, with item `hot` highlighted; returns what
+    /// was done with an item, once.
+    fn popup_on_click(&mut self, id: &str, r: Rect, anchor: Rect, hot: Option<usize>, items: impl FnOnce() -> (Vec<String>, usize)) -> Option<Pick> {
         if self.clicked(r) {
             let (items, removable) = items();
             if !items.is_empty() {
@@ -894,7 +1132,8 @@ impl Ui {
                     .fold(0.0, f32::max);
                 let widest = widest + if removable > 0 { REMOVE_W - 6.0 } else { 0.0 };
                 let w = (widest + 24.0).clamp(anchor.w.max(180.0), 520.0_f32.max(anchor.w)).min(screen_width() - 8.0);
-                self.popup = Some(Popup { id: id.to_string(), anchor, items, removable, w });
+                let hot = hot.filter(|&h| h < items.len());
+                self.popup = Some(Popup { id: id.to_string(), anchor, items, removable, w, hot });
                 // Do not let this same tap close the popup again in end().
                 self.swallow = true;
                 self.tap = false;
@@ -920,6 +1159,50 @@ fn popup_rect(p: &Popup) -> Rect {
     };
     let x = p.anchor.x.min(screen_width() - p.w - 4.0).max(4.0);
     Rect::new(x, y, p.w, h)
+}
+
+/// Where key `k` moves a list's cursor from `at` (see `Ui::list_keys`): `n` rows, `page` on
+/// screen from row `first`, only rows passing `pick` taken. Stays put where there is no
+/// such row to go to.
+fn list_move(k: Nav, at: Option<usize>, n: usize, page: usize, first: usize, pick: &impl Fn(usize) -> bool) -> Option<usize> {
+    let after = |from: usize| (from..n).find(|&i| pick(i));
+    let before = |to: usize| (0..to.min(n)).rev().find(|&i| pick(i));
+    let page = page.max(1);
+    match (k, at) {
+        (Nav::Delete, at) => at,
+        (Nav::Home, at) => after(0).or(at),
+        (Nav::End, at) => before(n).or(at),
+        // the first time, the cursor starts on the first row shown
+        (_, None) => after(first.min(n - 1)).or_else(|| before(first)),
+        (Nav::Up, Some(c)) => before(c).or(Some(c)),
+        (Nav::Down, Some(c)) => after(c + 1).or(Some(c)),
+        (Nav::PageUp, Some(c)) => {
+            let t = c.saturating_sub(page);
+            (t..c).find(|&i| pick(i)).or_else(|| before(t)).or(Some(c))
+        }
+        (Nav::PageDown, Some(c)) => {
+            let t = (c + page).min(n - 1);
+            before(t + 1).filter(|&i| i > c).or_else(|| after(t + 1)).or(Some(c))
+        }
+    }
+}
+
+/// First row to show of a list that shows `visible` rows from `scroll`, so that row `row`
+/// is among them.
+pub fn scroll_to_show(row: usize, scroll: usize, visible: usize) -> usize {
+    if row < scroll {
+        row
+    } else if row >= scroll + visible.max(1) {
+        row + 1 - visible.max(1)
+    } else {
+        scroll
+    }
+}
+
+/// Outline of the row that has the keyboard cursor of a list.
+pub fn focus_ring(r: Rect) {
+    rrect_lines(r, 5.0, ACCENT);
+    rrect_lines(Rect::new(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0), 4.0, ACCENT);
 }
 
 fn down_arrow(cx: f32, cy: f32) {
@@ -1010,4 +1293,52 @@ fn word_end(chars: &[char], at: usize) -> usize {
         i += 1;
     }
     i
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Nav, list_move, scroll_to_show};
+
+    /// Rows 0 and 4 are group headers: the cursor never lands on them.
+    fn colour(i: usize) -> bool {
+        i != 0 && i != 4
+    }
+
+    #[test]
+    fn cursor_skips_headers() {
+        let mv = |k, at| list_move(k, at, 9, 3, 0, &colour);
+        assert_eq!(mv(Nav::Down, None), Some(1), "a cursor not yet placed starts on the first row shown");
+        assert_eq!(mv(Nav::Down, Some(3)), Some(5));
+        assert_eq!(mv(Nav::Up, Some(5)), Some(3));
+        assert_eq!(mv(Nav::Up, Some(1)), Some(1), "nothing above the first colour");
+        assert_eq!(mv(Nav::Down, Some(8)), Some(8), "nothing below the last row");
+        assert_eq!(mv(Nav::Home, Some(6)), Some(1));
+        assert_eq!(mv(Nav::End, None), Some(8));
+        assert_eq!(mv(Nav::Delete, Some(6)), Some(6));
+    }
+
+    #[test]
+    fn cursor_moves_a_page() {
+        let mv = |k, at| list_move(k, at, 9, 3, 0, &colour);
+        assert_eq!(mv(Nav::PageDown, Some(1)), Some(3), "row 4 is a header: the nearest colour before it");
+        assert_eq!(mv(Nav::PageDown, Some(2)), Some(5), "a page of 3 rows from row 2");
+        assert_eq!(mv(Nav::PageDown, Some(3)), Some(6));
+        assert_eq!(mv(Nav::PageDown, Some(7)), Some(8));
+        assert_eq!(mv(Nav::PageUp, Some(7)), Some(5), "row 4 is a header: the nearest colour after it");
+        assert_eq!(mv(Nav::PageUp, Some(3)), Some(1));
+        assert_eq!(mv(Nav::PageUp, Some(1)), Some(1));
+    }
+
+    #[test]
+    fn cursor_starts_in_view() {
+        assert_eq!(list_move(Nav::Up, None, 9, 3, 4, &colour), Some(5), "the first colour shown when scrolled to row 4");
+        assert_eq!(list_move(Nav::Down, None, 9, 3, 20, &colour), Some(8), "scrolled past the end: the last row");
+    }
+
+    #[test]
+    fn scrolls_to_show_the_cursor() {
+        assert_eq!(scroll_to_show(2, 5, 4), 2);
+        assert_eq!(scroll_to_show(6, 5, 4), 5);
+        assert_eq!(scroll_to_show(9, 5, 4), 6);
+    }
 }

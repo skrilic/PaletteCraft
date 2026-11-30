@@ -81,11 +81,24 @@ python3 -m http.server -d target/web 8080     # serve it locally
   Popup items are `"<id>#<n>"`; `ui.tooltip` is drawn last in `Ui::end` (tabs = columns).
   `ui.clicked` fires on release without dragging (a tap), so drags can scroll on touch
   screens; use `ui.pressed_in` for things that are dragged (sliders, crop frame).
-  Scroll with `ui.scroll_rows` (row lists) or `ui.scroll_px` (whole panes), not the wheel alone.
-  Keyboard input comes as `Input::edits` (`Edit::{Char, Key(EditKey, shift), Paste}`), read
-  from a macroquad input subscriber (key repeat, modifiers; Cmd on macOS, Ctrl elsewhere).
+  Scroll with `ui.scroll_rows` (row lists) or `ui.scroll_px` (whole panes), not the wheel alone;
+  a row list also gets `ui.scrollbar` (draggable thumb; its press sets `dragged`, so it is
+  never a tap on the row beside it).
+  Keyboard input comes as `Input::edits` (`Edit::{Char, Key(EditKey, shift), Paste}`) for
+  text fields and `Input::nav` (`Nav::{Up, Down, PageUp, PageDown, Home, End, Delete}`) for
+  lists and menus, both read from a macroquad input subscriber (key repeat, modifiers; Cmd
+  on macOS, Ctrl elsewhere), plus `Input::enter` / `escape`. Consume a key you act on
+  (`std::mem::take`), so nothing later in the frame acts on it too.
   `Ui::text_field` keeps a cursor and selection (`caret`, `anchor`, `field_scroll`); copied
   text goes to `ui.copied`, which `main` puts on the clipboard (not in the self-test).
+  Lists get the keyboard with `ui.list_keys(id, rect, rows, page, first, cursor, pick)`
+  (ids `palette_rows`, `paint_rows`, `lib_rows`, `recipe_list`): it returns `ListKeys`
+  (`moved`, `enter`, `ring`: draw `ui::focus_ring` on the cursor's row); the App keeps the
+  cursor (`edit_palette`, `edit_paint`, `lib_cursor`, `highlight` / `recipe_cursor`) and
+  scrolls with `ui::scroll_to_show` (compact panes: `App::pane_show`). `Ui::list_focus` is
+  the clicked list, else the one under the pointer gets the keys; text fields and an open
+  menu (`Popup::hot`, keys in `Ui::popup_keys`) come first. `ui.field_down(id)` hands
+  Down from a text field to the list under it (the library search).
 - Compact layout (`App::compact()`, window narrower than `COMPACT_W`): one pane at a time,
   picked in the pane bar (`pane_painting` / `pane_palettes`). Panels lay out by their rect's
   width, so the same panel functions serve both layouts; content scrolled under the bars is
@@ -152,7 +165,9 @@ python3 -m http.server -d target/web 8080     # serve it locally
   `web/palettecraft.js`, a miniquad plugin loaded after the vendored `gl.js` (open picture via
   `<input type=file>`, PDF as a download, local storage, and a see-through `<input>` laid over
   each visible text field so phones show their keyboard; `Ui::text_field` reports its rect
-  every frame and `Ui::end` hides the inputs of fields not drawn). When the browser no
+  every frame and `Ui::end` hides the inputs of fields not drawn). Keys typed in such an
+  input do not reach the canvas: palettecraft.js passes Down on to the app
+  (`wasm_exports.key_down`) and `web::blur_field` gives the focus back. When the browser no
   longer counts an action as the user's (`navigator.userActivation`), palettecraft.js shows a small
   sheet with a real button for one more tap. WebKit (Safari, every iOS browser) opens a
   file chooser only inside the click or tap handler itself, so palettecraft.js always shows the

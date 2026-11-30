@@ -74,7 +74,7 @@
     {
       "name": "list scroll",
       "group": "controls",
-      "value": "mouse wheel, 1 row per notch",
+      "value": "mouse wheel, 1 row per notch; drag the list; scroll bar beside the paint list, colour library and recipe list",
       "estimated": true
     },
     {
@@ -660,6 +660,33 @@
       "unit": "px",
       "note": "buttons react on release; more movement since the press makes it a drag (scrolls lists and panes)",
       "estimated": true
+    },
+    {
+      "name": "scroll bar grab margin",
+      "group": "controls",
+      "value": 5,
+      "unit": "px",
+      "note": "a press this far either side of the 3 px bar takes it; drag the thumb, press above or below it for a page",
+      "estimated": true
+    },
+    {
+      "name": "scroll bar shortest thumb",
+      "group": "controls",
+      "value": 24,
+      "unit": "px",
+      "estimated": true
+    },
+    {
+      "name": "keyboard in lists",
+      "group": "controls",
+      "value": "Up/Down, Page Up/Down, Home/End (Cmd+Up/Down on macOS), Enter, Escape in the palette, paint, colour library and recipe lists; the clicked list, else the one under the pointer",
+      "source": "request"
+    },
+    {
+      "name": "keyboard in menus",
+      "group": "controls",
+      "value": "Up/Down, Page Up/Down, Home/End move the highlight (dropdowns start on their choice), Enter picks, Escape closes, Delete/Backspace removes a recent picture",
+      "source": "request"
     },
     {
       "name": "compact layout below width",

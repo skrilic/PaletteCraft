@@ -2,12 +2,12 @@
 //! and checks from the app's own state that each part of the core loop works.
 
 use crate::app::dialog::Confirm;
-use crate::app::{App, Screen, View};
+use crate::app::{App, LibRow, Screen, View};
 use crate::grid::Overlay;
 use crate::km::{Lighten, MixModel};
 use crate::palette::{Medium, Transparency};
 use crate::recent::PictureSettings;
-use crate::ui::{Edit, EditKey, Input, Ui};
+use crate::ui::{Edit, EditKey, Input, Nav, Ui};
 use macroquad::prelude::*;
 use std::collections::{HashSet, VecDeque};
 
@@ -29,7 +29,36 @@ enum Action {
     Key(EditKey, bool),
     /// Clipboard text pasted into the focused text field.
     Paste(&'static str),
+    /// A key for lists and menus (arrows, Page Up / Down, Home / End, Delete), with the
+    /// edit the same key makes in a focused text field.
+    Press(Nav),
+    Enter,
+    Escape,
     Check(CheckFn),
+}
+
+/// What a `Nav` key does in a focused text field (as `ui::KeyEvents` sends both).
+fn nav_edit(k: Nav) -> Option<Edit> {
+    match k {
+        Nav::Up | Nav::Home => Some(Edit::Key(EditKey::Home, false)),
+        Nav::Down | Nav::End => Some(Edit::Key(EditKey::End, false)),
+        Nav::Delete => Some(Edit::Key(EditKey::Delete, false)),
+        Nav::PageUp | Nav::PageDown => None,
+    }
+}
+
+/// Name of the colour on row `row` of the colour library list.
+fn lib_name(app: &App, row: Option<usize>) -> String {
+    match row.and_then(|c| app.library_rows().into_iter().nth(c)) {
+        Some(LibRow::Colour { colour, .. }) => colour.name,
+        Some(LibRow::Header(h, _)) => format!("header {h}"),
+        None => "-".into(),
+    }
+}
+
+/// Rows the colour library list shows at a time (its rect over the row height).
+fn lib_visible(ui: &Ui) -> usize {
+    ui.rects.get("lib_rows").map_or(0, |r| (r.h / 28.0).round() as usize)
 }
 
 /// File name of the picture `main` writes to the temp folder and puts in the recent list.
@@ -624,6 +653,140 @@ impl SelfTest {
             res(r, "text_select_all", ok, "Select all and Backspace emptied the search field".into());
         })));
 
+        // Keyboard in the colour library: Down in the search field goes on to the first
+        // colour, Down moves on, Enter adds the colour to the palette.
+        let paints = std::rc::Rc::new(std::cell::Cell::new(0usize));
+        let p0 = paints.clone();
+        q.push_back(Check(Box::new(move |app, _ui, _r| p0.set(app.store.palettes.last().map_or(0, |p| p.paints.len())))));
+        q.push_back(Type("cobalt"));
+        q.push_back(Wait(1));
+        q.push_back(Press(Nav::Down));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let name = lib_name(app, app.lib_cursor);
+            let ok = ui.focus.is_none() && ui.list_focus.as_deref() == Some("lib_rows") && name == "Cobalt Blue";
+            res(r, "keys_search_to_list", ok, format!("typed \"cobalt\" in the search field and pressed Down: the cursor went on to {name} in the list"));
+        })));
+        q.push_back(Press(Nav::Down));
+        q.push_back(Enter);
+        q.push_back(Wait(2));
+        let p1 = paints.clone();
+        q.push_back(Check(Box::new(move |app, _ui, r| {
+            let p = app.store.palettes.last();
+            let last = p.and_then(|p| p.paints.last()).map(|x| x.name.clone()).unwrap_or_default();
+            let ok = lib_name(app, app.lib_cursor) == "Cobalt Teal" && last == "Cobalt Teal" && p.is_some_and(|p| p.paints.len() == p1.get() + 1);
+            res(r, "keys_library_enter", ok, format!("Down moved the cursor to the next colour, Enter added it to the palette: {last}"));
+        })));
+        q.push_back(Click("lib_search"));
+        q.push_back(Key(EditKey::SelectAll, false));
+        q.push_back(Key(EditKey::Backspace, false));
+        q.push_back(Escape);
+        q.push_back(Wait(1));
+        // Menus with the keyboard: the brand filter opens on its current choice; Down and
+        // Enter pick the next brand, Escape closes it without a change, Home picks the first.
+        q.push_back(Click("lib_brand"));
+        q.push_back(Wait(1));
+        q.push_back(Press(Nav::Down));
+        q.push_back(Enter);
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let ok = app.lib_brand.as_deref() == Some("Test Brand") && !ui.rects.contains_key("lib_brand#0") && ui.focus.is_none();
+            res(r, "keys_menu_pick", ok, format!("brand menu: Down and Enter picked \"{}\" and closed the menu", app.lib_brand.as_deref().unwrap_or("All brands")));
+        })));
+        q.push_back(Click("lib_brand"));
+        q.push_back(Wait(1));
+        q.push_back(Press(Nav::Up));
+        q.push_back(Wait(1));
+        q.push_back(Escape);
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let ok = app.lib_brand.as_deref() == Some("Test Brand") && !ui.rects.contains_key("lib_brand#0");
+            res(r, "keys_menu_escape", ok, "brand menu: Up, then Escape closed the menu and kept the brand".into());
+        })));
+        q.push_back(Click("lib_brand"));
+        q.push_back(Wait(1));
+        q.push_back(Press(Nav::Home));
+        q.push_back(Enter);
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            res(r, "keys_menu_home", app.lib_brand.is_none(), "brand menu: Home and Enter picked \"All brands\" again".into());
+        })));
+        // The library's scroll bar: drag its thumb to the bottom, press the bar above it
+        // to go back a page.
+        q.push_back(Drag("lib_scrollbar", vec2(0.5, 0.01), vec2(0.5, 1.0), 20));
+        q.push_back(Wait(1));
+        let p2 = paints.clone();
+        q.push_back(Check(Box::new(move |app, ui, r| {
+            let (n, visible) = (app.library_rows().len(), lib_visible(ui));
+            let added = app.store.palettes.last().map_or(0, |p| p.paints.len()) - p2.get();
+            let ok = visible > 0 && app.lib_scroll == n - visible && n > visible && added == 1;
+            res(r, "library_scrollbar_drag", ok, format!("dragged the library's scroll bar to the bottom: rows {} to {} of {n} shown", app.lib_scroll + 1, app.lib_scroll + visible));
+        })));
+        q.push_back(ClickAt("lib_scrollbar", vec2(0.5, 0.02)));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let (n, visible) = (app.library_rows().len(), lib_visible(ui));
+            let ok = visible > 0 && app.lib_scroll == (n - visible).saturating_sub(visible);
+            res(r, "library_scrollbar_page", ok, format!("a press on the bar above the thumb went back a page of {visible} rows (first row shown: {})", app.lib_scroll + 1));
+        })));
+        // End, Home and Page Down move the library's cursor, and the list follows it.
+        q.push_back(Press(Nav::End));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let (n, visible) = (app.library_rows().len(), lib_visible(ui));
+            let ok = app.lib_cursor == Some(n - 1) && app.lib_scroll == n - visible;
+            res(r, "keys_library_end", ok, format!("End: the cursor went to the last colour, {}", lib_name(app, app.lib_cursor)));
+        })));
+        q.push_back(Press(Nav::Home));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            let ok = app.lib_cursor == Some(1) && app.lib_scroll == 0;
+            res(r, "keys_library_home", ok, format!("Home: the cursor went to the first colour, {}, with its group's header in view", lib_name(app, app.lib_cursor)));
+        })));
+        q.push_back(Press(Nav::PageDown));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let visible = lib_visible(ui);
+            let c = app.lib_cursor.unwrap_or(0);
+            let ok = c > 1 && c <= 1 + visible && app.lib_scroll <= c && c < app.lib_scroll + visible && !lib_name(app, Some(c)).starts_with("header");
+            res(r, "keys_library_page", ok, format!("Page Down: the cursor went a page on, to row {} ({}), which is in view", c + 1, lib_name(app, Some(c))));
+        })));
+        // Paint list: Down and Up select the next and the previous paint.
+        q.push_back(Click("paint_row_0"));
+        q.push_back(Wait(1));
+        q.push_back(Press(Nav::Down));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let ok = app.edit_paint == Some(1) && ui.list_focus.as_deref() == Some("paint_rows");
+            res(r, "keys_paint_list", ok, format!("clicked the first paint, Down selected paint {}", app.edit_paint.map_or(0, |i| i + 1)));
+        })));
+        q.push_back(Press(Nav::Up));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            res(r, "keys_paint_list_up", app.edit_paint == Some(0), "Up selected the first paint again".into());
+        })));
+        // Palette list: Down selects the next palette in the order shown, Enter uses the
+        // selected one for painting.
+        q.push_back(Click("palette_row_0"));
+        q.push_back(Wait(1));
+        q.push_back(Press(Nav::Down));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let order: Vec<usize> = Medium::ALL.iter().flat_map(|&m| (0..app.store.palettes.len()).filter(move |&i| app.store.palettes[i].medium == m)).collect();
+            let ok = order.len() > 1 && app.edit_palette == Some(order[1]) && ui.list_focus.as_deref() == Some("palette_rows");
+            let name = app.edit_palette.map(|i| app.store.palettes[i].name.clone()).unwrap_or_default();
+            res(r, "keys_palette_list", ok, format!("clicked the first palette, Down selected the next one shown: {name}"));
+        })));
+        q.push_back(Press(Nav::Up));
+        q.push_back(Wait(1));
+        q.push_back(Enter);
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            let ok = app.screen == Screen::Painting && app.edit_palette == Some(0) && app.palette_idx == Some(0);
+            let name = app.current_palette().map(|p| p.name.clone()).unwrap_or_default();
+            res(r, "keys_palette_enter", ok, format!("Up selected the first palette again and Enter used it for painting: {name} on the Painting screen"));
+        })));
+
         // Switch the painting to acrylic paints.
         q.push_back(Click("tab_painting"));
         q.push_back(Wait(2));
@@ -684,6 +847,38 @@ impl SelfTest {
         q.push_back(Click("method_0"));
         q.push_back(Wait(2));
         q.push_back(WaitUntil(Box::new(|app| app.recipes_done()), 900));
+
+        // Keyboard in the recipe list: Down highlights the next colour level, End the last
+        // one (the list scrolls to it), Enter turns the highlight off; then the list's scroll
+        // bar is dragged back to the top (not a click on a row).
+        q.push_back(Click("recipe_row_0"));
+        q.push_back(Wait(1));
+        q.push_back(Press(Nav::Down));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let ok = app.highlight == Some(1) && app.view == View::Colours && ui.list_focus.as_deref() == Some("recipe_list");
+            res(r, "keys_recipes", ok, format!("clicked the first recipe, Down highlighted colour level {}", app.highlight.map_or(0, |i| i + 1)));
+        })));
+        q.push_back(Press(Nav::End));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let n = app.colours.as_ref().map_or(0, |c| c.lab.len());
+            let ok = n > 1 && app.highlight == Some(n - 1) && app.recipe_scroll > 0 && ui.rects.contains_key(&format!("recipe_row_{}", n - 1));
+            res(r, "keys_recipes_end", ok, format!("End highlighted the last of {n} colour levels and the list scrolled to it (first row shown: {})", app.recipe_scroll + 1));
+        })));
+        q.push_back(Enter);
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            let n = app.colours.as_ref().map_or(0, |c| c.lab.len());
+            let ok = app.highlight.is_none() && app.recipe_cursor == Some(n - 1);
+            res(r, "keys_recipes_enter", ok, "Enter turned the highlight off (the cursor stays on the row)".into());
+        })));
+        q.push_back(Drag("recipe_scrollbar", vec2(0.5, 0.99), vec2(0.5, 0.0), 20));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let ok = app.recipe_scroll == 0 && app.highlight.is_none() && ui.rects.contains_key("recipe_scrollbar");
+            res(r, "recipes_scrollbar_drag", ok, format!("dragged the recipe list's scroll bar to the top: first row shown {}, no row clicked", app.recipe_scroll + 1));
+        })));
 
         // Recently opened: the arrow beside "Open picture..." lists the picture main put there.
         q.push_back(Click("open_recent"));
@@ -925,6 +1120,11 @@ impl SelfTest {
                 Action::Paste(s) => {
                     self.pending.push_back(Input { mouse: self.mouse, edits: vec![Edit::Paste(s.to_string())], ..Default::default() });
                 }
+                Action::Press(k) => {
+                    self.pending.push_back(Input { mouse: self.mouse, nav: vec![k], edits: nav_edit(k).into_iter().collect(), ..Default::default() });
+                }
+                Action::Enter => self.pending.push_back(Input { mouse: self.mouse, enter: true, ..Default::default() }),
+                Action::Escape => self.pending.push_back(Input { mouse: self.mouse, escape: true, ..Default::default() }),
                 Action::Check(mut f) => f(app, ui, &mut self.results),
             }
         }

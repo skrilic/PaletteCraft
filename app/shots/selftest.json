@@ -201,6 +201,76 @@
       "step": "text_select_all"
     },
     {
+      "detail": "typed \"cobalt\" in the search field and pressed Down: the cursor went on to Cobalt Blue in the list",
+      "passed": true,
+      "step": "keys_search_to_list"
+    },
+    {
+      "detail": "Down moved the cursor to the next colour, Enter added it to the palette: Cobalt Teal",
+      "passed": true,
+      "step": "keys_library_enter"
+    },
+    {
+      "detail": "brand menu: Down and Enter picked \"Test Brand\" and closed the menu",
+      "passed": true,
+      "step": "keys_menu_pick"
+    },
+    {
+      "detail": "brand menu: Up, then Escape closed the menu and kept the brand",
+      "passed": true,
+      "step": "keys_menu_escape"
+    },
+    {
+      "detail": "brand menu: Home and Enter picked \"All brands\" again",
+      "passed": true,
+      "step": "keys_menu_home"
+    },
+    {
+      "detail": "dragged the library's scroll bar to the bottom: rows 38 to 48 of 48 shown",
+      "passed": true,
+      "step": "library_scrollbar_drag"
+    },
+    {
+      "detail": "a press on the bar above the thumb went back a page of 11 rows (first row shown: 27)",
+      "passed": true,
+      "step": "library_scrollbar_page"
+    },
+    {
+      "detail": "End: the cursor went to the last colour, Chinese White",
+      "passed": true,
+      "step": "keys_library_end"
+    },
+    {
+      "detail": "Home: the cursor went to the first colour, New colour, with its group's header in view",
+      "passed": true,
+      "step": "keys_library_home"
+    },
+    {
+      "detail": "Page Down: the cursor went a page on, to row 13 (Naples Yellow), which is in view",
+      "passed": true,
+      "step": "keys_library_page"
+    },
+    {
+      "detail": "clicked the first paint, Down selected paint 2",
+      "passed": true,
+      "step": "keys_paint_list"
+    },
+    {
+      "detail": "Up selected the first paint again",
+      "passed": true,
+      "step": "keys_paint_list_up"
+    },
+    {
+      "detail": "clicked the first palette, Down selected the next one shown: Watercolor 2",
+      "passed": true,
+      "step": "keys_palette_list"
+    },
+    {
+      "detail": "Up selected the first palette again and Enter used it for painting: Watercolor 1 on the Painting screen",
+      "passed": true,
+      "step": "keys_palette_enter"
+    },
+    {
       "detail": "switched to acrylic: palette \"Acrylic 1\", recipes recomputed, lighter colours use white paint",
       "passed": true,
       "step": "medium"
@@ -209,6 +279,26 @@
       "detail": "acrylic palette \"Acrylic 1\" glazed: 8 of 10 recipes use glazes of transparent paints over an opaque first layer; e.g. Yellow Ochre, then Phthalo Blue, then Burnt Umber (no white; glazes: strong / thin)",
       "passed": true,
       "step": "glaze_acrylic"
+    },
+    {
+      "detail": "clicked the first recipe, Down highlighted colour level 2",
+      "passed": true,
+      "step": "keys_recipes"
+    },
+    {
+      "detail": "End highlighted the last of 10 colour levels and the list scrolled to it (first row shown: 6)",
+      "passed": true,
+      "step": "keys_recipes_end"
+    },
+    {
+      "detail": "Enter turned the highlight off (the cursor stays on the row)",
+      "passed": true,
+      "step": "keys_recipes_enter"
+    },
+    {
+      "detail": "dragged the recipe list's scroll bar to the top: first row shown 1, no row clicked",
+      "passed": true,
+      "step": "recipes_scrollbar_drag"
     },
     {
       "detail": "the recent menu lists one picture and \"Clear recent list\"",

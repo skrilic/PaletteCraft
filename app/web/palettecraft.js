@@ -148,6 +148,11 @@
         el.addEventListener("input", () => { f.typed = el.value; });
         el.addEventListener("keydown", (e) => {
             if (e.key === "Enter" || e.key === "Escape") el.blur();
+            // keys go to the input, not to the canvas: hand Down to the app too, which may go
+            // on from the field to the list under it (and then blurs the field)
+            if (e.key === "ArrowDown" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && typeof wasm_exports !== "undefined") {
+                wasm_exports.key_down(264, 0, e.repeat);
+            }
         });
         el.addEventListener("blur", () => {
             const canvas = document.getElementById("glcanvas");
@@ -229,6 +234,10 @@
         env.pc_text_field_take = (outPtr) => {
             if (typedOut != null) bytes(outPtr, typedOut.length).set(typedOut);
             typedOut = null;
+        };
+        env.pc_blur_field = () => {
+            const el = document.activeElement;
+            if (el && el.classList.contains("pc-field")) el.blur();
         };
         env.pc_frame_end = () => {
             for (const [id, f] of fields) {
@@ -354,5 +363,5 @@
         }
     }
 
-    miniquad_add_plugin({ register_plugin, on_init, name: "pc", version: 7 });
+    miniquad_add_plugin({ register_plugin, on_init, name: "pc", version: 8 });
 })();
