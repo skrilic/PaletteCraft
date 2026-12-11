@@ -3,7 +3,7 @@
 What changed in each version of PaletteCraft (called Painting Colour Assistant up to
 version 0.3.2). The newest version is at the top.
 
-## Unreleased
+## 0.8.0 – 11 December 2026
 
 - **Text fields: double click and right click.** In the desktop app, a double click in a
   text field selects the word under the pointer and a triple click all of its text. A
