@@ -91,6 +91,11 @@ python3 -m http.server -d target/web 8080     # serve it locally
   (`std::mem::take`), so nothing later in the frame acts on it too.
   `Ui::text_field` keeps a cursor and selection (`caret`, `anchor`, `field_scroll`); copied
   text goes to `ui.copied`, which `main` puts on the clipboard (not in the self-test).
+  A double (triple) tap selects a word (all): `Ui::taps`, counted in `begin` within
+  `DOUBLE_TAP_S`. `Input::right` (right button; Ctrl+click on macOS) opens the field's menu,
+  popup `<id>_menu` (Cut, Copy, Paste, Select all; `Popup::disabled` greys items out); its
+  Paste reads `Ui::clipboard()`, which in the self-test is `Ui::test_clipboard` (`main`
+  copies `ui.copied` into it), never the system clipboard.
   Lists get the keyboard with `ui.list_keys(id, rect, rows, page, first, cursor, pick)`
   (ids `palette_rows`, `paint_rows`, `lib_rows`, `recipe_list`): it returns `ListKeys`
   (`moved`, `enter`, `ring`: draw `ui::focus_ring` on the cursor's row); the App keeps the

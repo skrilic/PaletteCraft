@@ -34,6 +34,10 @@ enum Action {
     Press(Nav),
     Enter,
     Escape,
+    /// `n` clicks in a row at a point of a control (0..1 coordinates): 2 = a double click.
+    Clicks(&'static str, Vec2, u32),
+    /// A right click at a point of a control (0..1 coordinates).
+    RightClickAt(&'static str, Vec2),
     Check(CheckFn),
 }
 
@@ -653,6 +657,62 @@ impl SelfTest {
             res(r, "text_select_all", ok, "Select all and Backspace emptied the search field".into());
         })));
 
+        // Mouse in text fields: a double click selects a word, a triple click all of the text;
+        // the right button opens a menu with Cut, Copy, Paste and Select all.
+        q.push_back(Type("Burnt Sienna"));
+        q.push_back(Clicks("lib_search", vec2(0.1, 0.5), 2));
+        q.push_back(Type("X"));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            let ok = app.lib_search == "X Sienna";
+            res(r, "text_double_click", ok, format!("in \"Burnt Sienna\" a double click on the first word selected it, typing X replaced it: \"{}\"", app.lib_search));
+        })));
+        q.push_back(Clicks("lib_search", vec2(0.1, 0.5), 3));
+        q.push_back(Type("Lemon Yellow"));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            let ok = app.lib_search == "Lemon Yellow";
+            res(r, "text_triple_click", ok, format!("a triple click selected all of the text, typing replaced it: \"{}\"", app.lib_search));
+        })));
+        // wait out the double click time, so the next click is a single one
+        q.push_back(Wait(40));
+        q.push_back(Clicks("lib_search", vec2(0.1, 0.5), 2));
+        q.push_back(RightClickAt("lib_search", vec2(0.1, 0.5)));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|_app, ui, r| {
+            let items = (0..4).all(|i| ui.rects.contains_key(&format!("lib_search_menu#{i}")));
+            let ok = items && ui.focus.as_deref() == Some("lib_search");
+            res(r, "text_menu_opens", ok, "a right click on the selected word opened the field's menu (Cut, Copy, Paste, Select all)".into());
+        })));
+        q.push_back(Click("lib_search_menu#0"));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let ok = app.lib_search == " Yellow" && ui.copied.as_deref() == Some("Lemon") && ui.focus.as_deref() == Some("lib_search");
+            res(r, "text_menu_cut", ok, format!("Cut in the menu took \"{}\" out: \"{}\"", ui.copied.as_deref().unwrap_or(""), app.lib_search));
+        })));
+        q.push_back(RightClickAt("lib_search", vec2(0.95, 0.5)));
+        q.push_back(Wait(1));
+        q.push_back(Click("lib_search_menu#2"));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            let ok = app.lib_search == " YellowLemon";
+            res(r, "text_menu_paste", ok, format!("a right click after the text and Paste put it at the end: \"{}\"", app.lib_search));
+        })));
+        // the menu with the keyboard: Down passes over Cut and Copy (greyed out, nothing is
+        // selected) to Paste, Down again to Select all, Enter
+        q.push_back(RightClickAt("lib_search", vec2(0.95, 0.5)));
+        q.push_back(Wait(1));
+        q.push_back(Press(Nav::Down));
+        q.push_back(Press(Nav::Down));
+        q.push_back(Enter);
+        q.push_back(Wait(1));
+        q.push_back(Key(EditKey::Backspace, false));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let ok = app.lib_search.is_empty() && ui.focus.as_deref() == Some("lib_search") && !ui.rects.contains_key("lib_search_menu#0");
+            res(r, "text_menu_keys", ok, "in the menu, Down twice passed the greyed-out Cut and Copy to Select all, Enter chose it, Backspace emptied the field".into());
+        })));
+
         // Keyboard in the colour library: Down in the search field goes on to the first
         // colour, Down moves on, Enter adds the colour to the palette.
         let paints = std::rc::Rc::new(std::cell::Cell::new(0usize));
@@ -1124,6 +1184,21 @@ impl SelfTest {
                     self.pending.push_back(Input { mouse: self.mouse, nav: vec![k], edits: nav_edit(k).into_iter().collect(), ..Default::default() });
                 }
                 Action::Enter => self.pending.push_back(Input { mouse: self.mouse, enter: true, ..Default::default() }),
+                Action::Clicks(id, at, n) => {
+                    if let Some(r) = ui.rects.get(id) {
+                        for _ in 0..n {
+                            self.click(r.point() + r.size() * at);
+                        }
+                    }
+                }
+                Action::RightClickAt(id, at) => {
+                    if let Some(r) = ui.rects.get(id) {
+                        let p = r.point() + r.size() * at;
+                        self.pending.push_back(Input { mouse: p, ..Default::default() });
+                        self.pending.push_back(Input { mouse: p, right: true, ..Default::default() });
+                        self.pending.push_back(Input { mouse: p, ..Default::default() });
+                    }
+                }
                 Action::Escape => self.pending.push_back(Input { mouse: self.mouse, escape: true, ..Default::default() }),
                 Action::Check(mut f) => f(app, ui, &mut self.results),
             }

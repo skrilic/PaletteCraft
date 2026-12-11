@@ -16,9 +16,15 @@ pub const ACCENT_DIM: Color = Color::new(0.42, 0.30, 0.17, 1.0);
 pub const GOOD: Color = Color::new(0.45, 0.80, 0.52, 1.0);
 pub const WARN: Color = Color::new(0.95, 0.72, 0.35, 1.0);
 pub const BAD: Color = Color::new(0.93, 0.45, 0.42, 1.0);
+/// Text of a menu item that cannot be used now.
+pub const DISABLED: Color = Color::new(0.43, 0.44, 0.48, 1.0);
 
 /// How far (px) the pointer may move between press and release and still count as a tap.
 pub const TAP_SLOP: f32 = 10.0;
+
+/// Taps on the same spot (within `TAP_SLOP`) at most this long apart (s) count as a double
+/// (or triple) click: in a text field, a word (or all of the text) is selected.
+pub const DOUBLE_TAP_S: f32 = 0.5;
 
 /// Scroll bars: how far (px) on each side of the thin bar a press still takes it...
 pub const SCROLLBAR_GRAB: f32 = 5.0;
@@ -30,6 +36,9 @@ pub struct Input {
     pub mouse: Vec2,
     pub down: bool,
     pub pressed: bool,
+    /// The right button (on macOS also Ctrl with the left one) was pressed this frame: it
+    /// opens a text field's menu.
+    pub right: bool,
     pub wheel: f32,
     /// Typing and editing keys for the focused text field, in the order they came.
     pub edits: Vec<Edit>,
@@ -188,10 +197,15 @@ impl Input {
         // macroquad's own queue is not used; keep it from growing
         while get_char_pressed().is_some() {}
         let (_, wy) = mouse_wheel();
+        // Ctrl+click is the right click on macOS: no left press for the widgets then
+        let ctrl = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
+        let left = is_mouse_button_pressed(MouseButton::Left);
+        let ctrl_click = cfg!(target_os = "macos") && ctrl && left;
         Input {
             mouse: vec2(mx, my),
             down: is_mouse_button_down(MouseButton::Left),
-            pressed: is_mouse_button_pressed(MouseButton::Left),
+            pressed: left && !ctrl_click,
+            right: is_mouse_button_pressed(MouseButton::Right) || ctrl_click,
             wheel: wy.clamp(-3.0, 3.0),
             edits: keys.edits,
             nav: keys.nav,
@@ -213,6 +227,15 @@ pub struct Popup {
     /// Highlighted item: Enter picks it. The arrow keys move it, and so does the pointer
     /// moving over the items; a dropdown opens with its current choice highlighted.
     pub hot: Option<usize>,
+    /// Items that cannot be used now (greyed out; empty: all can), e.g. Copy with nothing selected.
+    pub disabled: Vec<bool>,
+}
+
+impl Popup {
+    /// Item `i` can be picked (it is not greyed out).
+    fn enabled(&self, i: usize) -> bool {
+        !self.disabled.get(i).copied().unwrap_or(false)
+    }
 }
 
 /// What was done with a popup item.
@@ -282,6 +305,14 @@ pub struct Ui {
     /// How far below the top of its thumb the scroll bar being dragged was grabbed (px);
     /// `None` when the press was on the bar beside the thumb (a page).
     scroll_grab: Option<f32>,
+    /// Taps in a row on the same spot (see `DOUBLE_TAP_S`): 2 for a double click; set on
+    /// the frame of the tap.
+    taps: u32,
+    /// Time and place of the last tap.
+    last_tap: Option<(f32, Vec2)>,
+    /// Self-test only: stands in for the system clipboard (Paste in a text field's menu reads
+    /// it; `main` puts what is copied in it).
+    pub test_clipboard: Option<String>,
 }
 
 impl Ui {
@@ -318,6 +349,9 @@ impl Ui {
             keys_to_lists: true,
             field_at_start: None,
             scroll_grab: None,
+            taps: 0,
+            last_tap: None,
+            test_clipboard: None,
         }
     }
 
@@ -343,6 +377,11 @@ impl Ui {
         self.clip_top = 0.0;
         self.covered = false;
         self.time += dt;
+        if self.tap {
+            let again = self.last_tap.is_some_and(|(t, at)| self.time - t <= DOUBLE_TAP_S && at.distance(self.input.mouse) <= TAP_SLOP);
+            self.taps = if again { self.taps + 1 } else { 1 };
+            self.last_tap = Some((self.time, self.input.mouse));
+        }
         self.prev_rects = std::mem::take(&mut self.rects);
         self.prev_hud = std::mem::take(&mut self.hud);
         // a text field or list not drawn last frame (another screen or pane) lets go of the keyboard
@@ -354,7 +393,7 @@ impl Ui {
         }
         self.field_at_start = self.focus.clone();
         self.keys_to_lists = self.focus.is_none() && self.popup.is_none();
-        if self.input.pressed {
+        if self.input.pressed || self.input.right {
             self.focus_visible = false;
         }
         self.tooltip = None;
@@ -374,7 +413,11 @@ impl Ui {
         if let Some(p) = self.popup.as_mut().filter(|_| moved) {
             let r = popup_rect(p);
             let over = (0..p.items.len()).find(|&i| Rect::new(r.x, r.y + 4.0 + i as f32 * 28.0, r.w, 28.0).contains(self.input.mouse));
-            p.hot = over.or(p.hot);
+            p.hot = over.filter(|&i| p.enabled(i)).or(p.hot);
+        }
+        // a right click beside a menu that was open closes it
+        if self.input.right && self.block.is_some_and(|b| !b.contains(self.input.mouse)) {
+            self.popup = None;
         }
         if let Some(p) = &self.popup {
             let r = popup_rect(p);
@@ -382,16 +425,21 @@ impl Ui {
             draw_rectangle(r.x, r.y, r.w, r.h, PANEL2);
             draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, BORDER);
             let mut chosen = None;
+            let mut tapped_off = false;
             for (i, item) in p.items.iter().enumerate() {
                 let ir = Rect::new(r.x, r.y + 4.0 + i as f32 * 28.0, r.w, 28.0);
                 self.rects.insert(format!("{}#{}", p.id, i), ir);
                 let removable = i < p.removable;
                 let xr = Rect::new(ir.x + ir.w - REMOVE_W, ir.y, REMOVE_W, ir.h);
-                if p.hot == Some(i) {
+                let on = p.enabled(i);
+                if p.hot == Some(i) && on {
                     draw_rectangle(ir.x + 2.0, ir.y, ir.w - 4.0, ir.h, PANEL3);
                 }
                 if ir.contains(self.input.mouse) && self.tap {
                     chosen = Some(if removable && xr.contains(self.input.mouse) { Pick::Remove(i) } else { Pick::Item(i) });
+                    if !on {
+                        tapped_off = true;
+                    }
                 }
                 if removable {
                     self.rects.insert(format!("{}#{}:remove", p.id, i), xr);
@@ -405,19 +453,24 @@ impl Ui {
                     draw_line(cx - 4.0, cy + 4.0, cx + 4.0, cy - 4.0, 1.5, c);
                 }
                 let max_w = ir.w - 20.0 - if removable { REMOVE_W - 6.0 } else { 0.0 };
+                let (main_c, note_c) = if on { (TEXT, MUTED) } else { (DISABLED, DISABLED) };
                 match item.split_once('\t') {
                     Some((main, note)) => {
                         let mw = self.measure(main, 15.0).min(max_w);
-                        self.text_fit(main, ir.x + 10.0, ir.y + 19.0, 15.0, TEXT, max_w);
+                        self.text_fit(main, ir.x + 10.0, ir.y + 19.0, 15.0, main_c, max_w);
                         if max_w - mw > 40.0 {
-                            self.text_fit(note, ir.x + 10.0 + mw + 12.0, ir.y + 19.0, 13.0, MUTED, max_w - mw - 12.0);
+                            self.text_fit(note, ir.x + 10.0 + mw + 12.0, ir.y + 19.0, 13.0, note_c, max_w - mw - 12.0);
                         }
                     }
-                    None => self.text_fit(item, ir.x + 10.0, ir.y + 19.0, 15.0, TEXT, max_w),
+                    None => self.text_fit(item, ir.x + 10.0, ir.y + 19.0, 15.0, main_c, max_w),
                 }
             }
             if self.tap {
-                let keep_open = matches!(chosen, Some(Pick::Remove(_)));
+                // a greyed-out item does nothing and keeps the menu open
+                if tapped_off {
+                    chosen = None;
+                }
+                let keep_open = tapped_off || matches!(chosen, Some(Pick::Remove(_)));
                 if let Some(pick) = chosen {
                     self.popup_result = Some((p.id.clone(), pick));
                 }
@@ -680,7 +733,8 @@ impl Ui {
     /// Down was pressed in text field `id`, which had the keyboard when this frame began: the
     /// field lets go of the keyboard, for the list under it to take (see `focus_list`).
     pub fn field_down(&mut self, id: &str) -> bool {
-        if self.field_at_start.as_deref() != Some(id) {
+        // with the field's menu open, Down moves in the menu
+        if self.field_at_start.as_deref() != Some(id) || self.popup.is_some() {
             return false;
         }
         let Some(k) = self.input.nav.iter().position(|n| *n == Nav::Down) else { return false };
@@ -701,15 +755,18 @@ impl Ui {
             return;
         }
         let Some(p) = self.popup.as_mut() else { return };
-        let last = p.items.len().saturating_sub(1);
+        let n = p.items.len();
         let mut pick = None;
         for k in std::mem::take(&mut self.input.nav) {
             self.focus_visible = true;
+            // greyed-out items are passed over
+            let up = |from: usize| (0..from.min(n)).rev().find(|&i| p.enabled(i));
+            let down = |from: usize| (from..n).find(|&i| p.enabled(i));
             p.hot = match k {
-                Nav::Up => Some(p.hot.map_or(last, |h| h.saturating_sub(1))),
-                Nav::Down => Some(p.hot.map_or(0, |h| (h + 1).min(last))),
-                Nav::Home | Nav::PageUp => Some(0),
-                Nav::End | Nav::PageDown => Some(last),
+                Nav::Up => p.hot.map_or_else(|| up(n), |h| up(h).or(Some(h))),
+                Nav::Down => p.hot.map_or_else(|| down(0), |h| down(h + 1).or(Some(h))),
+                Nav::Home | Nav::PageUp => down(0).or(p.hot),
+                Nav::End | Nav::PageDown => up(n).or(p.hot),
                 Nav::Delete => {
                     if let Some(h) = p.hot.filter(|&h| h < p.removable) {
                         pick = Some(Pick::Remove(h));
@@ -719,7 +776,7 @@ impl Ui {
             };
         }
         if std::mem::take(&mut self.input.enter) {
-            if let Some(h) = p.hot {
+            if let Some(h) = p.hot.filter(|&h| p.enabled(h)) {
                 pick = Some(Pick::Item(h));
             }
         }
@@ -913,18 +970,37 @@ impl Ui {
             return changed;
         }
         let was = self.focus.as_deref() == Some(id);
+        let menu = format!("{id}_menu");
         let mut changed = false;
+        // what was picked in the field's menu (right click)
+        if let Some((_, Pick::Item(k))) = self.popup_result.take_if(|(m, _)| *m == menu) {
+            if was {
+                changed |= self.field_menu_pick(value, k);
+            }
+        }
         if self.clicked(r) {
             if !was {
                 self.field_scroll = 0;
             }
             let at = self.char_at(value, r, self.input.mouse.x);
             self.focus = Some(id.to_string());
-            (self.caret, self.anchor) = (at, at);
-        } else if was && self.input.pressed && !self.hovered(r) {
+            match self.taps {
+                // a double click selects the word under the pointer, a triple click all
+                2 => {
+                    let chars: Vec<char> = value.chars().collect();
+                    (self.anchor, self.caret) = word_at(&chars, self.char_under(value, r, self.input.mouse.x));
+                }
+                n if n >= 3 => (self.anchor, self.caret) = (0, value.chars().count()),
+                _ => (self.caret, self.anchor) = (at, at),
+            }
+        } else if self.input.right && self.hovered(r) && self.popup.is_none() {
+            self.open_field_menu(id, r, value);
+        } else if was && self.input.pressed && !self.hovered(r) && !self.block.is_some_and(|b| b.contains(self.input.mouse)) {
+            // a press elsewhere ends the typing; one on the field's menu does not
             self.focus = None;
         }
-        if self.focus.as_deref() == Some(id) {
+        // while the field's menu is open, the keys are the menu's
+        if self.focus.as_deref() == Some(id) && self.popup.is_none() {
             let n = value.chars().count();
             self.caret = self.caret.min(n);
             self.anchor = self.anchor.min(n);
@@ -937,6 +1013,55 @@ impl Ui {
         }
         self.draw_field(id, r, value, placeholder);
         changed
+    }
+
+    /// Right click on text field `id`: it takes the keyboard, the cursor goes to the pointer
+    /// (a selection under the pointer stays), and its menu opens there: Cut, Copy, Paste and
+    /// Select all, those that cannot be used greyed out. The menu's id is `<id>_menu`.
+    fn open_field_menu(&mut self, id: &str, r: Rect, value: &str) {
+        let was = self.focus.as_deref() == Some(id);
+        if !was {
+            self.field_scroll = 0;
+        }
+        let at = self.char_at(value, r, self.input.mouse.x);
+        let (lo, hi) = (self.caret.min(self.anchor), self.caret.max(self.anchor));
+        if !was || lo == hi || at < lo || at > hi {
+            (self.caret, self.anchor) = (at, at);
+        }
+        self.focus = Some(id.to_string());
+        let key = if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" };
+        let items = vec![format!("Cut\t{key}+X"), format!("Copy\t{key}+C"), format!("Paste\t{key}+V"), format!("Select all\t{key}+A")];
+        let none_selected = self.caret == self.anchor;
+        let disabled = vec![none_selected, none_selected, self.clipboard().is_none(), value.is_empty()];
+        let anchor = Rect::new(self.input.mouse.x, self.input.mouse.y, 0.0, 0.0);
+        self.open_popup(&format!("{id}_menu"), anchor, items, 0, None, disabled);
+    }
+
+    /// Does item `k` of a text field's menu (see `open_field_menu`) to the focused field's
+    /// `value`; true when the text changed.
+    fn field_menu_pick(&mut self, value: &mut String, k: usize) -> bool {
+        let edit = match k {
+            0 => Edit::Key(EditKey::Cut, false),
+            1 => Edit::Key(EditKey::Copy, false),
+            2 => match self.clipboard() {
+                Some(text) => Edit::Paste(text),
+                None => return false,
+            },
+            _ => Edit::Key(EditKey::SelectAll, false),
+        };
+        self.edit_field(value, &edit)
+    }
+
+    /// Text on the clipboard, if any: the system's, or the self-test's stand-in.
+    fn clipboard(&self) -> Option<String> {
+        if let Some(t) = &self.test_clipboard {
+            return Some(t.clone()).filter(|t| !t.is_empty());
+        }
+        // the browser build has real inputs over its fields, with the browser's own menu
+        #[cfg(not(target_arch = "wasm32"))]
+        return miniquad::window::clipboard_get().filter(|t| !t.is_empty());
+        #[cfg(target_arch = "wasm32")]
+        None
     }
 
     /// Applies one edit to the focused field's `value`; true when the text changed.
@@ -1018,6 +1143,17 @@ impl Ui {
         let changed = new != *value;
         *value = new;
         changed
+    }
+
+    /// Index of the character under `x` in a field showing `value` (the last one when `x`
+    /// is past the end).
+    fn char_under(&self, value: &str, r: Rect, x: f32) -> usize {
+        let chars: Vec<char> = value.chars().collect();
+        let from = self.field_scroll.min(chars.len());
+        let x0 = r.x + 9.0;
+        (from..chars.len())
+            .find(|&i| x < x0 + self.measure(&chars[from..=i].iter().collect::<String>(), 15.0))
+            .unwrap_or(chars.len().saturating_sub(1))
     }
 
     /// Cursor position (character index) nearest to `x` in a field showing `value`.
@@ -1123,17 +1259,7 @@ impl Ui {
         if self.clicked(r) {
             let (items, removable) = items();
             if !items.is_empty() {
-                let widest = items
-                    .iter()
-                    .map(|s| match s.split_once('\t') {
-                        Some((a, b)) => self.measure(a, 15.0) + 12.0 + self.measure(b, 13.0),
-                        None => self.measure(s, 15.0),
-                    })
-                    .fold(0.0, f32::max);
-                let widest = widest + if removable > 0 { REMOVE_W - 6.0 } else { 0.0 };
-                let w = (widest + 24.0).clamp(anchor.w.max(180.0), 520.0_f32.max(anchor.w)).min(screen_width() - 8.0);
-                let hot = hot.filter(|&h| h < items.len());
-                self.popup = Some(Popup { id: id.to_string(), anchor, items, removable, w, hot });
+                self.open_popup(id, anchor, items, removable, hot, Vec::new());
                 // Do not let this same tap close the popup again in end().
                 self.swallow = true;
                 self.tap = false;
@@ -1147,6 +1273,22 @@ impl Ui {
             }
         }
         None
+    }
+
+    /// Opens popup `id` under `anchor`, as wide as its items need (at least the anchor);
+    /// `removable`, `hot` and `disabled` as in `Popup`.
+    fn open_popup(&mut self, id: &str, anchor: Rect, items: Vec<String>, removable: usize, hot: Option<usize>, disabled: Vec<bool>) {
+        let widest = items
+            .iter()
+            .map(|s| match s.split_once('\t') {
+                Some((a, b)) => self.measure(a, 15.0) + 12.0 + self.measure(b, 13.0),
+                None => self.measure(s, 15.0),
+            })
+            .fold(0.0, f32::max);
+        let widest = widest + if removable > 0 { REMOVE_W - 6.0 } else { 0.0 };
+        let w = (widest + 24.0).clamp(anchor.w.max(180.0), 520.0_f32.max(anchor.w)).min(screen_width() - 8.0);
+        let hot = hot.filter(|&h| h < items.len());
+        self.popup = Some(Popup { id: id.to_string(), anchor, items, removable, w, hot, disabled });
     }
 }
 
@@ -1271,6 +1413,20 @@ pub fn swatch(r: Rect, c: [u8; 3]) {
     rrect_lines(r, 4.0, Color::new(1.0, 1.0, 1.0, 0.18));
 }
 
+/// The run of characters of one kind (letters and digits, spaces, or other signs) around
+/// character `i`, as (start, end): what a double click selects.
+fn word_at(chars: &[char], i: usize) -> (usize, usize) {
+    if chars.is_empty() {
+        return (0, 0);
+    }
+    let i = i.min(chars.len() - 1);
+    let kind = |c: char| if c.is_alphanumeric() { 0 } else if c.is_whitespace() { 1 } else { 2 };
+    let k = kind(chars[i]);
+    let start = (0..i).rev().take_while(|&j| kind(chars[j]) == k).last().unwrap_or(i);
+    let end = (i + 1..chars.len()).take_while(|&j| kind(chars[j]) == k).last().map_or(i + 1, |j| j + 1);
+    (start, end)
+}
+
 /// Start of the word before `at` (spaces before it skipped).
 fn word_start(chars: &[char], at: usize) -> usize {
     let mut i = at.min(chars.len());
@@ -1297,7 +1453,7 @@ fn word_end(chars: &[char], at: usize) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{Nav, list_move, scroll_to_show};
+    use super::{Nav, list_move, scroll_to_show, word_at};
 
     /// Rows 0 and 4 are group headers: the cursor never lands on them.
     fn colour(i: usize) -> bool {
@@ -1333,6 +1489,16 @@ mod tests {
     fn cursor_starts_in_view() {
         assert_eq!(list_move(Nav::Up, None, 9, 3, 4, &colour), Some(5), "the first colour shown when scrolled to row 4");
         assert_eq!(list_move(Nav::Down, None, 9, 3, 20, &colour), Some(8), "scrolled past the end: the last row");
+    }
+
+    #[test]
+    fn double_click_selects_a_word() {
+        let chars: Vec<char> = "PR122+BV10  Opera Rose".chars().collect();
+        assert_eq!(word_at(&chars, 2), (0, 5), "letters and digits: PR122");
+        assert_eq!(word_at(&chars, 5), (5, 6), "a sign on its own: +");
+        assert_eq!(word_at(&chars, 10), (10, 12), "the spaces between words");
+        assert_eq!(word_at(&chars, 40), (18, 22), "past the end: the last word");
+        assert_eq!(word_at(&[], 0), (0, 0));
     }
 
     #[test]

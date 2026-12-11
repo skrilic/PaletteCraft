@@ -201,6 +201,36 @@
       "step": "text_select_all"
     },
     {
+      "detail": "in \"Burnt Sienna\" a double click on the first word selected it, typing X replaced it: \"X Sienna\"",
+      "passed": true,
+      "step": "text_double_click"
+    },
+    {
+      "detail": "a triple click selected all of the text, typing replaced it: \"Lemon Yellow\"",
+      "passed": true,
+      "step": "text_triple_click"
+    },
+    {
+      "detail": "a right click on the selected word opened the field's menu (Cut, Copy, Paste, Select all)",
+      "passed": true,
+      "step": "text_menu_opens"
+    },
+    {
+      "detail": "Cut in the menu took \"Lemon\" out: \" Yellow\"",
+      "passed": true,
+      "step": "text_menu_cut"
+    },
+    {
+      "detail": "a right click after the text and Paste put it at the end: \" YellowLemon\"",
+      "passed": true,
+      "step": "text_menu_paste"
+    },
+    {
+      "detail": "in the menu, Down twice passed the greyed-out Cut and Copy to Select all, Enter chose it, Backspace emptied the field",
+      "passed": true,
+      "step": "text_menu_keys"
+    },
+    {
       "detail": "typed \"cobalt\" in the search field and pressed Down: the cursor went on to Cobalt Blue in the list",
       "passed": true,
       "step": "keys_search_to_list"

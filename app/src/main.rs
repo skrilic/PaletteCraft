@@ -193,6 +193,8 @@ async fn run(args: Args) {
     }
     let mut test = args.self_test.as_ref().map(|_| selftest::SelfTest::new());
     if test.is_some() {
+        // Paste in a text field's menu reads this instead of the system clipboard.
+        ui.test_clipboard = Some(String::new());
         // The self-test presses "Export PDF"; save to a temporary file instead of asking.
         app.export_path_override = Some(std::env::temp_dir().join("palettecraft-selftest.pdf"));
         // ... and "Export..." / "Import..." on the Palettes screen use this file.
@@ -243,12 +245,14 @@ async fn run(args: Args) {
         };
         ui.begin(input, get_frame_time());
         app.frame(&mut ui);
-        // text copied or cut from a field (the self-test leaves the clipboard alone and
-        // checks `ui.copied` instead)
+        // text copied or cut from a field (the self-test leaves the clipboard alone, checks
+        // `ui.copied` and keeps it as its own clipboard)
         if test.is_none() {
             if let Some(text) = ui.copied.take() {
                 macroquad::miniquad::window::clipboard_set(&text);
             }
+        } else if let Some(text) = &ui.copied {
+            ui.test_clipboard = Some(text.clone());
         }
         frames += 1;
         if let Some(path) = &args.screenshot {

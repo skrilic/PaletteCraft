@@ -5,6 +5,12 @@ version 0.3.2). The newest version is at the top.
 
 ## Unreleased
 
+- **Text fields: double click and right click.** In the desktop app, a double click in a
+  text field selects the word under the pointer and a triple click all of its text. A
+  right click (Ctrl+click on macOS) opens a menu with *Cut*, *Copy*, *Paste* and
+  *Select all*; what cannot be used at the moment is greyed out. The menu also works
+  with the arrow keys, Enter and Escape. (In the web app the browser's own fields already
+  did this.)
 - **Lists work with the keyboard.** In the palette list, the paint list, the colour library
   and the recipe list, Up and Down move a row, Page Up and Page Down a page, and Home and
   End go to the first and the last row; the list scrolls along. Click a list (or just

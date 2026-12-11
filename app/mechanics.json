@@ -662,6 +662,20 @@
       "estimated": true
     },
     {
+      "name": "double click time",
+      "group": "controls",
+      "value": 0.5,
+      "unit": "s",
+      "note": "taps at most this far apart and within the tap slop count as a double (triple) click: a text field selects a word (all of its text)",
+      "estimated": true
+    },
+    {
+      "name": "text field menu",
+      "group": "controls",
+      "value": "right click (Ctrl+click on macOS): Cut, Copy, Paste, Select all, greyed out when they cannot be used",
+      "source": "request"
+    },
+    {
       "name": "scroll bar grab margin",
       "group": "controls",
       "value": 5,
