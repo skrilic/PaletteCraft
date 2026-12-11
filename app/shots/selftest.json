@@ -316,7 +316,7 @@
       "step": "keys_recipes"
     },
     {
-      "detail": "End highlighted the last of 10 colour levels and the list scrolled to it (first row shown: 6)",
+      "detail": "End highlighted the last of 10 colour levels and the list scrolled to it (first row shown: 7)",
       "passed": true,
       "step": "keys_recipes_end"
     },
@@ -399,6 +399,26 @@
       "detail": "OK closes the dialog",
       "passed": true,
       "step": "dialog_ok"
+    },
+    {
+      "detail": "Fewer paints... opens its dialog: Looking for the fewest paints of \"Acrylic 1\" that mix the 10 colour levels of this picture as well as all of them.",
+      "passed": true,
+      "step": "fewer_paints_open"
+    },
+    {
+      "detail": "Escape (Cancel) closes it and stops looking",
+      "passed": true,
+      "step": "fewer_paints_cancel"
+    },
+    {
+      "detail": "6 of 9 paints mix the 10 colour levels as well; not needed: Ultramarine Blue, Yellow Ochre, Mars Black",
+      "passed": true,
+      "step": "fewer_paints_found"
+    },
+    {
+      "detail": "\"Use 6 paints\" made \"Acrylic 1 for Sample landscape\" and uses it; its recipes are as good as with \"Acrylic 1\"",
+      "passed": true,
+      "step": "fewer_paints_use"
     }
   ],
   "version": 1

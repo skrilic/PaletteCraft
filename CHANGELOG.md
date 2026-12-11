@@ -3,6 +3,17 @@
 What changed in each version of PaletteCraft (called Painting Colour Assistant up to
 version 0.3.2). The newest version is at the top.
 
+## Unreleased
+
+- **Fewer paints.** Recipes seldom use every paint of the palette. *Fewer paints...* beside
+  the palette on the Painting screen finds the fewest of its paints that mix the picture's
+  colour levels as well as all of them: no colour level gets a worse match rating, and none
+  a colour difference more than dE 1 higher. It lists the paints to keep and those not
+  needed; *Use N paints* makes a palette of them (named after the palette and the picture,
+  for example *"Watercolor 1 for Harbour"*) and uses it for this picture. The palette you
+  started from stays as it is. The result holds for the current colour levels and mixing
+  settings.
+
 ## 0.8.0 – 11 December 2026
 
 - **Text fields: double click and right click.** In the desktop app, a double click in a

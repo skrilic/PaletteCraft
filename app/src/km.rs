@@ -234,7 +234,15 @@ pub struct Recipe {
     pub de: f32,
 }
 
+impl Recipe {
+    /// Whether palette paint `i` is in the recipe (mixed in, as the first layer or as a glaze).
+    pub fn uses(&self, i: usize) -> bool {
+        self.parts.iter().any(|&(p, _)| p == i) || self.glazes.iter().any(|&(p, _)| p == i)
+    }
+}
+
 /// A glaze film ready to stack: paint, strength and the film's R and T per channel.
+#[derive(Clone)]
 struct Film {
     paint: usize,
     load: f32,
@@ -242,6 +250,7 @@ struct Film {
     t: Ch,
 }
 
+#[derive(Clone)]
 pub struct Mixer {
     pub medium: Medium,
     pub model: MixModel,
@@ -445,6 +454,16 @@ impl Mixer {
     pub fn with_method(mut self, method: Method) -> Self {
         self.method = method;
         self
+    }
+
+    /// The same mixer with only the palette paints `keep` marks as recipe paints (the
+    /// white of acrylic/oil, not a candidate, stays): it finds the recipes of a palette
+    /// without the other paints, with the same paint indices.
+    pub fn only(&self, keep: &[bool]) -> Mixer {
+        let mut m = self.clone();
+        m.candidates.retain(|&i| keep[i]);
+        m.films.retain(|f| keep[f.paint]);
+        m
     }
 
     /// Linear RGB of a mixture with summed K, S and weight, lightened by `lighten`.
@@ -793,15 +812,12 @@ pub fn water_label(load: f32) -> &'static str {
 }
 
 pub fn match_label(de: f32) -> &'static str {
-    if de < MATCH_EXCELLENT {
-        "excellent"
-    } else if de < MATCH_GOOD {
-        "good"
-    } else if de < MATCH_CLOSE {
-        "close"
-    } else {
-        "rough"
-    }
+    ["excellent", "good", "close", "rough"][match_band(de)]
+}
+
+/// Match rating as a number: 0 excellent, 1 good, 2 close, 3 rough.
+pub fn match_band(de: f32) -> usize {
+    [MATCH_EXCELLENT, MATCH_GOOD, MATCH_CLOSE].iter().take_while(|&&limit| !(de < limit)).count()
 }
 
 #[cfg(test)]

@@ -55,6 +55,10 @@ for every colour, made from the paints in your own palettes.
   with white, or the white ground), then up to two glazes of transparent or
   half-transparent paints, e.g. *"Cobalt Blue, then Crimson, then Lemon Yellow"* with the
   strength of each layer. Small chips beside each recipe show the colour after each layer.
+- **Fewer paints** – *Fewer paints...* beside the palette finds the fewest of its paints
+  whose recipes for the picture's colour levels are as good as with all of them (no level
+  gets a worse match rating or a dE more than 1 higher), and makes a palette of just those
+  for the picture; the palette itself stays as it is.
 - **Keyboard** – the palette, paint, colour library and recipe lists and the dropdown
   menus work with the arrow keys, Page Up / Page Down, Home / End, Enter and Escape: e.g.
   type a name in the library's search field, press Down and Enter to add that colour, or
@@ -230,6 +234,7 @@ app/
     app/update_view.rs     "About" dialog with the update check
     colour.rs         sRGB / linear / CIE Lab conversions, ΔE
     km.rs             Kubelka-Munk model and recipe search
+    fewer.rs          "Fewer paints": the fewest paints that mix a picture as well
     imgproc.rs        loading, cropping, value levels, k-means colour levels
     grid.rs           composition overlays
     palette.rs        paints, palettes, pigment library, saving

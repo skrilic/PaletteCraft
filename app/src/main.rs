@@ -6,6 +6,7 @@
 
 mod app;
 mod colour;
+mod fewer;
 mod grid;
 mod imgproc;
 mod km;

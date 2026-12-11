@@ -87,6 +87,9 @@ channels instead.
 | Match words | <2.5 excellent, <5 good, <10 close, else rough | estimated |
 | Match explanation | hovering the match label (e.g. "good  (dE 4.2)") shows a pop-up: what dE means, the four bands with this recipe's band highlighted, and that the mix is a model estimate | request |
 | Recipe search budget | 12 ms per frame (rest continues next frame) | estimated |
+| Fewer paints | "Fewer paints..." beside the palette strip: first the paints no recipe of the colour levels uses go (no recipe changes); then round by round each paint left is tried without: the recipes that used it are searched again, and it may go if each of those levels keeps its match word and its dE stays within the slack of the whole palette's recipe; of those that may go, the one with the least dE rise (weighted by the level's share of the picture) goes. A paint that could not go is not tried again. The white of acrylic/oil and one recipe paint always stay. "Use N paints" makes the palette "<palette> for <picture>" (or picks a palette of this paint type with just those paints) and uses it for the picture; the palette itself is unchanged | request: "the selected palette can be optimised so that it contains fewer colours without loss of mixing quality" |
+| Fewer paints slack | a colour level's dE may rise by at most 1.0 (CIE76; about half the just-noticeable difference of 2.3) | estimated |
+| Fewer paints budget | same 12 ms per frame as the recipe search; the whole palette's recipes come from the recipe list when it is done | estimated |
 
 ## Glazing
 

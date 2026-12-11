@@ -908,6 +908,7 @@ impl App {
                     self.say(format!("Deleted {} from your colour library and from {}", gone.name, name_list(&palettes)));
                 }
             }
+            Confirm::FewerPaints => self.use_fewer_paints(),
             _ => {}
         }
     }

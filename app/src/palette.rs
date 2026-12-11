@@ -454,7 +454,7 @@ fn same_name(have: &str, name: &str) -> bool {
 }
 
 /// `name`, or with " (2)", " (3)", ... after it, whichever `taken` does not refuse first.
-fn free_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
+pub fn free_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
     if !taken(name) {
         return name.to_string();
     }

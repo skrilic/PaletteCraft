@@ -1106,6 +1106,60 @@ impl SelfTest {
         q.push_back(Check(Box::new(|app, _ui, r| {
             res(r, "dialog_ok", app.dialog.is_none(), "OK closes the dialog".into());
         })));
+
+        // Fewer paints: the fewest paints of the palette that mix the colour levels as well.
+        q.push_back(Click("tab_painting"));
+        q.push_back(Wait(2));
+        q.push_back(Click("sample_image"));
+        q.push_back(Wait(2));
+        q.push_back(WaitUntil(Box::new(|app| app.recipes_done()), 900));
+        q.push_back(Click("fewer_paints"));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let ok = app.fewer.is_some() && app.dialog.as_ref().is_some_and(|d| d.confirm == Some(Confirm::FewerPaints)) && ui.rects.contains_key("dialog_cancel");
+            let said = app.dialog.as_ref().and_then(|d| d.lines.first()).map(|l| l.0.clone()).unwrap_or_default();
+            res(r, "fewer_paints_open", ok, format!("Fewer paints... opens its dialog: {said}"));
+        })));
+        q.push_back(Escape);
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            res(r, "fewer_paints_cancel", app.dialog.is_none() && app.fewer.is_none(), "Escape (Cancel) closes it and stops looking".into());
+        })));
+        q.push_back(Click("fewer_paints"));
+        q.push_back(Wait(1));
+        q.push_back(WaitUntil(Box::new(|app| app.fewer.as_ref().is_some_and(|f| f.done)), 1800));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let Some(f) = &app.fewer else { return res(r, "fewer_paints_found", false, "the search is gone".into()) };
+            let out: Vec<&str> = f.left_out().into_iter().map(|i| f.names()[i].as_str()).collect();
+            let as_good = f.base.iter().zip(&f.recipes).all(|(b, rc)| b.as_ref().is_some_and(|b| crate::fewer::as_good(b, rc)));
+            let unused = f.recipes.iter().all(|rc| f.left_out().into_iter().all(|i| !rc.uses(i)));
+            let text = app.dialog.as_ref().map(|d| d.lines.iter().map(|l| l.0.as_str()).collect::<Vec<_>>().join(" ")).unwrap_or_default();
+            let ok = !out.is_empty() && as_good && unused && text.contains("Not needed") && ui.rects.contains_key("dialog_confirm");
+            let kept = f.keep.iter().filter(|k| **k).count();
+            res(r, "fewer_paints_found", ok, format!("{kept} of {} paints mix the {} colour levels as well; not needed: {}", f.keep.len(), f.base.len(), out.join(", ")));
+        })));
+        q.push_back(Click("dialog_confirm"));
+        q.push_back(Wait(2));
+        q.push_back(WaitUntil(Box::new(|app| app.recipes_done()), 900));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            let Some(p) = app.current_palette() else { return res(r, "fewer_paints_use", false, "no palette".into()) };
+            let from = p.name.split(" for ").next().unwrap_or_default();
+            let whole = app.store.palettes.iter().find(|q| q.name == from && q.medium == p.medium);
+            let mut ok = app.dialog.is_none() && app.fewer.is_none() && p.name == format!("{from} for Sample landscape");
+            ok &= whole.is_some_and(|w| w.paints.len() > p.paints.len() && p.paints.iter().all(|x| w.paints.contains(x)));
+            // acrylic and oil keep their white (it only lightens)
+            ok &= p.medium.uses_water() || whole.is_some_and(|w| w.paints.iter().any(|x| x.is_white()) == p.paints.iter().any(|x| x.is_white()));
+            // the new palette's recipes are as good as the whole palette's
+            if let (Some(w), Some(c)) = (whole, &app.colours) {
+                let m = crate::km::Mixer::new(w, app.mix_model).with_method(app.method);
+                for (i, lab) in c.lab.iter().enumerate() {
+                    let base = m.find(*lab, app.max_paints as usize, app.allow_lighten);
+                    ok &= base.zip(app.recipes[i].as_ref()).is_some_and(|(b, rc)| crate::fewer::as_good(&b, rc));
+                }
+            }
+            res(r, "fewer_paints_use", ok, format!("\"Use {} paints\" made \"{}\" and uses it; its recipes are as good as with \"{from}\"", p.paints.len(), p.name));
+        })));
         SelfTest { queue: q, mouse: vec2(5.0, 5.0), pending: VecDeque::new(), results: Vec::new(), frames: 0 }
     }
 

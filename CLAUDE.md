@@ -125,6 +125,17 @@ python3 -m http.server -d target/web 8080     # serve it locally
   `FULL_GLAZE_DE` of the masstone); `Recipe::glazes`
   holds them, `Mixer::stages` gives the colour after each layer, and `part_pieces` /
   `describe_lighten` word layered recipes (ASCII only: the PDF uses Helvetica).
+- `fewer.rs` – "Fewer paints..." (button `fewer_paints` at the end of the palette strip):
+  `FewerPaints` looks for the fewest palette paints whose recipes for the colour levels
+  stay `as_good` as the whole palette's (same `match_band`, dE within `FEWER_DE_SLACK`):
+  unused paints go, then greedy rounds try each kept paint without it (`Mixer::only`: same
+  paint indices, fewer candidates and films; only the levels whose recipe `uses` it are
+  searched again). Time-sliced in `update_derived` while `App::fewer` is set; it starts
+  from `App::recipes`. `app/fewer_view.rs` starts it and words it in the modal dialog
+  (`Confirm::FewerPaints`; `App::fewer_lines` rewrites the text every frame; buttons
+  `dialog_cancel`, `dialog_confirm` "Use N paints", `dialog_ok` when every paint is
+  needed); `use_fewer_paints` adds "<palette> for <picture>" (`palette::free_name`), or
+  picks a palette with just those paints, and uses it for the picture.
 - `spectral.rs` – sRGB → smoothest reflectance curve (Burns' LHTSS, Newton, cached per
   colour), curve → linear sRGB (CIE 1931 multi-lobe fit, 6504 K black body, rows scaled
   so a white reflector is white). Unit tests round-trip the whole sRGB cube.
@@ -152,10 +163,10 @@ python3 -m http.server -d target/web 8080     # serve it locally
   the self-test) replaces both file dialogs with a temp file. `app/dialog.rs`: one modal
   `App::dialog` (drawn after the About dialog, everything under it covered) for delete
   confirmations (`Confirm::{DeletePalette, DeleteLibColour}`, buttons `dialog_export`,
-  `dialog_cancel`, `dialog_confirm`; `App::confirmed` deletes) and notices (`dialog_ok`), e.g.
-  the import result. `recent.rs` – recently opened
-  pictures with their `PictureSettings` (`recent.json` beside `palettes.json`). `App`
-  stores the settings each frame no mouse button is held (`remember_settings`): always as
+  `dialog_cancel`, `dialog_confirm`; `App::confirmed` deletes), "Fewer paints..."
+  (`Confirm::FewerPaints`, see `fewer.rs`) and notices (`dialog_ok`), e.g. the import
+  result. `recent.rs` – recently opened pictures with their `PictureSettings`
+  (`recent.json` beside `palettes.json`). `App` stores the settings each frame no mouse button is held (`remember_settings`): always as
   `Recent::last` (without crop and clicked spot), and for the open picture, also in
   `set_image` before switching; `open_path` restores a picture's, and `App::new` starts with
   `Recent::start_settings()` (only when `persist`, so screenshots and the self-test are not

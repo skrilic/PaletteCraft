@@ -369,6 +369,19 @@
       "estimated": true
     },
     {
+      "name": "fewer paints",
+      "group": "mixing",
+      "value": "Fewer paints... beside the palette: unused paints go, then greedily the paint whose removal raises dE least (share-weighted) while every colour level keeps its match word and stays within the slack; white (acrylic/oil) and one recipe paint stay; Use N paints makes and uses <palette> for <picture>",
+      "source": "request"
+    },
+    {
+      "name": "fewer paints slack",
+      "group": "mixing",
+      "value": 1.0,
+      "unit": "dE",
+      "estimated": true
+    },
+    {
       "name": "match explanation",
       "group": "mixing",
       "value": "pop-up on hover over the match label: meaning of dE, the four bands, this recipe's band highlighted",

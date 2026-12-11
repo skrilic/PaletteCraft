@@ -584,11 +584,25 @@ impl App {
         }
         ui.hud("palette");
         y += 40.0;
-        // palette strip
+        // palette strip, with "Fewer paints..." at the end of its first row
         let mut tip = None;
+        if self.current_palette().is_some() {
+            let fr = Rect::new(x + bw - 112.0, y, 112.0, 28.0);
+            if ui.button("fewer_paints", fr, "Fewer paints...") {
+                self.start_fewer();
+            }
+            ui.tooltip("fewer_paints_tip", fr, || {
+                vec![
+                    ("Fewer paints for this picture".to_string(), TEXT),
+                    ("Finds the fewest paints of this palette whose recipes for the".to_string(), MUTED),
+                    ("picture's colour levels match as well as with all of them,".to_string(), MUTED),
+                    ("and makes a palette of them for this picture.".to_string(), MUTED),
+                ]
+            });
+        }
         if let Some(p) = self.current_palette() {
             let n = p.paints.len();
-            let per_row = ((bw + 4.0) / 34.0).floor().max(1.0) as usize;
+            let per_row = ((bw - 112.0 - 8.0 + 4.0) / 34.0).floor().max(1.0) as usize;
             for (i, paint) in p.paints.iter().enumerate() {
                 let cx = x + 14.0 + (i % per_row) as f32 * 34.0;
                 let cy = y + 14.0 + (i / per_row) as f32 * 34.0;

@@ -2,6 +2,7 @@
 
 pub mod dialog;
 mod export;
+mod fewer_view;
 mod painting_view;
 mod palettes_view;
 mod update_view;
@@ -201,6 +202,8 @@ pub struct App {
     /// Recipes as mixtures or as glazes (transparent layers).
     pub method: Method,
     pub picked: Option<Picked>,
+    /// "Fewer paints...": the search for the fewest paints of the palette (while its dialog is open).
+    pub fewer: Option<crate::fewer::FewerPaints>,
     /// First row shown of the recipe list.
     pub recipe_scroll: usize,
     /// Recipe row with the keyboard cursor (the highlighted colour level when there is one).
@@ -292,6 +295,7 @@ impl App {
             mix_model: MixModel::Spectral,
             method: Method::Mix,
             picked: None,
+            fewer: None,
             recipe_scroll: 0,
             recipe_cursor: None,
             status: String::new(),
@@ -894,6 +898,10 @@ impl App {
                     }
                 }
             }
+        }
+        // "Fewer paints...", a little per frame too
+        if let Some(f) = self.fewer.as_mut().filter(|f| !f.done) {
+            f.step(RECIPE_BUDGET_MS);
         }
     }
 
