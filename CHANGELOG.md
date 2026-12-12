@@ -3,7 +3,7 @@
 What changed in each version of PaletteCraft (called Painting Colour Assistant up to
 version 0.3.2). The newest version is at the top.
 
-## Unreleased
+## 0.9.0 – 12 December 2026
 
 - **Fewer paints.** Recipes seldom use every paint of the palette. *Fewer paints...* beside
   the palette on the Painting screen finds the fewest of its paints that mix the picture's
