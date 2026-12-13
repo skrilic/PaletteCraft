@@ -401,7 +401,7 @@
       "step": "dialog_ok"
     },
     {
-      "detail": "Fewer paints... opens its dialog: Looking for the fewest paints of \"Acrylic 1\" that mix the 10 colour levels of this picture as well as all of them.",
+      "detail": "Fewer paints... opens its dialog: 6 of the 9 paints mix the 10 colour levels of this picture as well as all of them:",
       "passed": true,
       "step": "fewer_paints_open"
     },
@@ -419,6 +419,161 @@
       "detail": "\"Use 6 paints\" made \"Acrylic 1 for Sample landscape\" and uses it; its recipes are as good as with \"Acrylic 1\"",
       "passed": true,
       "step": "fewer_paints_use"
+    },
+    {
+      "detail": "the crop bar on the picture is there; Full framed Some(Rect { x: 0.0, y: 0.0, w: 1.0, h: 1.0 })",
+      "passed": true,
+      "step": "crop_bar_full"
+    },
+    {
+      "detail": "Cancel on the crop bar left crop mode without cropping",
+      "passed": true,
+      "step": "crop_bar_cancel"
+    },
+    {
+      "detail": "clicked spot at Some(Vec2(0.5, 0.5)), the whole picture in view",
+      "passed": true,
+      "step": "zoom_start"
+    },
+    {
+      "detail": "one wheel notch zoomed to 118% about the pointer: the point under it was at Vec2(0.605, 0.331), now Vec2(0.606, 0.357) (picture 807 x 538 px in a 720 x 770 canvas)",
+      "passed": true,
+      "step": "zoom_wheel"
+    },
+    {
+      "detail": "\"+\" zoomed to 147%, \"-\" back to 118%",
+      "passed": true,
+      "step": "zoom_buttons"
+    },
+    {
+      "detail": "dragging the zoomed picture moved it by Vec2(0.123, -0.000) of its size; the clicked spot stayed",
+      "passed": true,
+      "step": "zoom_pan"
+    },
+    {
+      "detail": "a click on the zoomed picture picked Some(Vec2(0.623, 0.499)), the point under the pointer (Vec2(0.623, 0.499))",
+      "passed": true,
+      "step": "zoom_pick"
+    },
+    {
+      "detail": "the zoom percentage button showed the whole picture again; \"-\" is greyed out",
+      "passed": true,
+      "step": "zoom_reset"
+    },
+    {
+      "detail": "holding \"Hold: Original\" shows the original picture over the value study",
+      "passed": true,
+      "step": "peek_original_held"
+    },
+    {
+      "detail": "letting go shows the study again; the clicked spot stayed",
+      "passed": true,
+      "step": "peek_original_released"
+    },
+    {
+      "detail": "a tap on a recipe's match label kept its explanation open (\"Colour match: close  (dE 8.2)\") and did not select the row",
+      "passed": true,
+      "step": "tap_tip_pinned"
+    },
+    {
+      "detail": "a press elsewhere closed it",
+      "passed": true,
+      "step": "tap_tip_closed"
+    },
+    {
+      "detail": "a tap on (i) beside Method explains it: \"How each colour is reached\"",
+      "passed": true,
+      "step": "info_button"
+    },
+    {
+      "detail": "a second tap on (i) closed it",
+      "passed": true,
+      "step": "info_button_again"
+    },
+    {
+      "detail": "in the Colour levels view a click selected level 8 and the panel shows its recipe instead of the clicked spot",
+      "passed": true,
+      "step": "colour_level_card"
+    },
+    {
+      "detail": "a click on the second paint beside the palette opened it in the paint editor",
+      "passed": true,
+      "step": "strip_paint_edit"
+    },
+    {
+      "detail": "key 2 went to the Painting screen",
+      "passed": true,
+      "step": "key_2"
+    },
+    {
+      "detail": "key 1 went to the Palettes screen",
+      "passed": true,
+      "step": "key_1"
+    },
+    {
+      "detail": "in a text field 2 is typed (\"Cadmium Yellow Medium2\"), the screen stays",
+      "passed": true,
+      "step": "key_in_field"
+    },
+    {
+      "detail": "Up moved the second paint to the top, then was greyed out and did nothing: Cadmium Yellow Medium, Titanium White, Cadmium Red Medium, Quinacridone Magenta, Phthalo Blue, Burnt Umber",
+      "passed": true,
+      "step": "paint_up_disabled"
+    },
+    {
+      "detail": "Tab went from Name to Pigment and selected it; typing replaced it: \"PX9\"",
+      "passed": true,
+      "step": "tab_next_field"
+    },
+    {
+      "detail": "Shift+Tab went back to Name: \"Tabbed\"",
+      "passed": true,
+      "step": "tab_previous_field"
+    },
+    {
+      "detail": "HSL sliders: lightness 54% -> 25%, hue 44 -> 44 degrees",
+      "passed": true,
+      "step": "hsl_lightness"
+    },
+    {
+      "detail": "RGB brings the R, G, B sliders back",
+      "passed": true,
+      "step": "hsl_back_to_rgb"
+    },
+    {
+      "detail": "pointing at the lightest step of the first paint: \"Tabbed  (+ 24 white)  (#DCC773)\"",
+      "passed": true,
+      "step": "mixing_chart_tint"
+    },
+    {
+      "detail": "with 15 palettes the palette column has a scroll bar (true) and the wheel scrolled it 102 px",
+      "passed": true,
+      "step": "palette_column_scroll"
+    },
+    {
+      "detail": "and back up to the top",
+      "passed": true,
+      "step": "palette_column_scroll_back"
+    },
+    {
+      "detail": "with no picture the canvas offers Open picture... and the sample picture",
+      "passed": true,
+      "step": "empty_canvas"
+    },
+    {
+      "detail": "Export PDF... is greyed out and says why: \"Open a picture and choose a palette to export a PDF brochure\"",
+      "passed": true,
+      "step": "export_pdf_disabled_tip"
+    },
+    {
+      "detail": "a click on the greyed-out Export PDF... does nothing",
+      "passed": true,
+      "step": "export_pdf_disabled"
+    },
+    {
+      "detail": "\"Use sample picture\" on the empty canvas opened the sample",
+      "passed": true,
+      "step": "empty_canvas_sample"
     }
   ],
   "version": 1

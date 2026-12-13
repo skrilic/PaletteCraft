@@ -2,7 +2,7 @@
 //! and checks from the app's own state that each part of the core loop works.
 
 use crate::app::dialog::Confirm;
-use crate::app::{App, LibRow, Screen, View};
+use crate::app::{App, LibRow, Screen, View, ZOOM_STEP, ZOOM_WHEEL};
 use crate::grid::Overlay;
 use crate::km::{Lighten, MixModel};
 use crate::palette::{Medium, Transparency};
@@ -21,6 +21,16 @@ enum Action {
     ClickAt(&'static str, Vec2),
     /// Move the mouse over a control without pressing.
     Hover(&'static str),
+    /// Move the mouse over a point of a control (0..1 coordinates) without pressing.
+    HoverAt(&'static str, Vec2),
+    /// Press on a control and keep the button down for `n` frames; the next action lets go.
+    Hold(&'static str, u32),
+    /// Mouse wheel notches (positive: away from the user) over a point of a control.
+    Wheel(&'static str, Vec2, f32),
+    /// Tab (bool: with Shift).
+    Tab(bool),
+    /// Number key 1 (0) or 2 (1), with the character it types into a focused text field.
+    ScreenKey(usize, Option<char>),
     Drag(&'static str, Vec2, Vec2, u32),
     SliderTo(&'static str, f32),
     Type(&'static str),
@@ -1160,6 +1170,327 @@ impl SelfTest {
             }
             res(r, "fewer_paints_use", ok, format!("\"Use {} paints\" made \"{}\" and uses it; its recipes are as good as with \"{from}\"", p.paints.len(), p.name));
         })));
+
+        // ---------- Painting screen: crop bar, zoom and pan, the original, tap pop-ups ----------
+
+        // A fresh sample picture: no crop, no clicked spot, no highlighted colour level.
+        q.push_back(Click("sample_image"));
+        q.push_back(Wait(2));
+        q.push_back(WaitUntil(Box::new(|app| app.recipes_done()), 900));
+        // Crop: the bar floating on the picture has Full, Apply crop and Cancel.
+        q.push_back(Click("crop_start"));
+        q.push_back(Wait(2));
+        q.push_back(Click("canvas_crop_full"));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let bar = ["canvas_crop_full", "canvas_crop_apply", "canvas_crop_cancel"].iter().all(|id| ui.rects.contains_key(*id));
+            let full = app.crop_sel.is_some_and(|s| s.w > 0.99 || s.h > 0.99);
+            res(r, "crop_bar_full", app.cropping && bar && full, format!("the crop bar on the picture is there; Full framed {:?}", app.crop_sel));
+        })));
+        q.push_back(Click("canvas_crop_cancel"));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            let ok = !app.cropping && app.img.as_ref().is_some_and(|i| i.crop.is_none());
+            res(r, "crop_bar_cancel", ok, "Cancel on the crop bar left crop mode without cropping".into());
+        })));
+
+        // A clicked spot to keep an eye on: zooming, panning and the original must not move it.
+        q.push_back(Click("view_values"));
+        q.push_back(Wait(2));
+        q.push_back(Click("canvas"));
+        q.push_back(Wait(2));
+        let spot = std::rc::Rc::new(std::cell::Cell::new(None::<Vec2>));
+        let s0 = spot.clone();
+        q.push_back(Check(Box::new(move |app, _ui, r| {
+            s0.set(app.picked.as_ref().map(|p| p.pos));
+            res(r, "zoom_start", app.picked.is_some() && app.zoom == 1.0, format!("clicked spot at {:?}, the whole picture in view", app.picked.as_ref().map(|p| p.pos)));
+        })));
+
+        // The wheel zooms about the pointer: the point of the picture under it stays put.
+        let under = std::rc::Rc::new(std::cell::Cell::new(Vec2::ZERO));
+        let u0 = under.clone();
+        let at = vec2(0.6, 0.4);
+        q.push_back(Check(Box::new(move |app, ui, _r| {
+            if let Some(c) = ui.rects.get("canvas") {
+                let p = c.point() + c.size() * at;
+                u0.set((p - app.canvas_rect.point()) / app.canvas_rect.size());
+            }
+        })));
+        q.push_back(Wheel("canvas", at, 1.0));
+        q.push_back(Wait(1));
+        let u1 = under.clone();
+        q.push_back(Check(Box::new(move |app, ui, r| {
+            let Some(c) = ui.rects.get("canvas") else { return res(r, "zoom_wheel", false, "no canvas".into()) };
+            let p = c.point() + c.size() * at;
+            let (ir, was) = (app.canvas_rect, u1.get());
+            let now = (p - ir.point()) / ir.size();
+            // along an axis where the zoomed picture is larger than the canvas, the point under
+            // the pointer stays put; where it still fits, the picture stays centred
+            let x_ok = if ir.w > c.w - 16.0 { (now.x - was.x).abs() < 0.005 } else { (ir.center().x - c.center().x).abs() < 1.0 };
+            let y_ok = if ir.h > c.h - 16.0 { (now.y - was.y).abs() < 0.005 } else { (ir.center().y - c.center().y).abs() < 1.0 };
+            let ok = (app.zoom - ZOOM_WHEEL).abs() < 1e-3 && x_ok && y_ok;
+            res(r, "zoom_wheel", ok, format!("one wheel notch zoomed to {:.0}% about the pointer: the point under it was at {was:.3?}, now {now:.3?} (picture {:.0} x {:.0} px in a {:.0} x {:.0} canvas)", app.zoom * 100.0, ir.w, ir.h, c.w, c.h));
+        })));
+        q.push_back(Click("zoom_in"));
+        q.push_back(Wait(1));
+        let zin = std::rc::Rc::new(std::cell::Cell::new(0.0f32));
+        let z0 = zin.clone();
+        q.push_back(Check(Box::new(move |app, _ui, _r| z0.set(app.zoom))));
+        q.push_back(Click("zoom_out"));
+        q.push_back(Wait(1));
+        let z1 = zin.clone();
+        q.push_back(Check(Box::new(move |app, _ui, r| {
+            let ok = (z1.get() - ZOOM_WHEEL * ZOOM_STEP).abs() < 1e-3 && (app.zoom - ZOOM_WHEEL).abs() < 1e-3;
+            res(r, "zoom_buttons", ok, format!("\"+\" zoomed to {:.0}%, \"-\" back to {:.0}%", z1.get() * 100.0, app.zoom * 100.0));
+        })));
+        q.push_back(Click("zoom_in"));
+        q.push_back(Wait(1));
+
+        // Dragging the zoomed picture moves it and picks nothing.
+        q.push_back(Drag("canvas", vec2(0.5, 0.5), vec2(0.35, 0.5), 10));
+        q.push_back(Wait(1));
+        let s1 = spot.clone();
+        q.push_back(Check(Box::new(move |app, _ui, r| {
+            let ok = app.pan.x > 0.05 && app.picked.as_ref().map(|p| p.pos) == s1.get();
+            res(r, "zoom_pan", ok, format!("dragging the zoomed picture moved it by {:.3?} of its size; the clicked spot stayed", app.pan));
+        })));
+        // A click on the zoomed picture picks the point under the pointer.
+        let target = std::rc::Rc::new(std::cell::Cell::new(Vec2::ZERO));
+        let t0 = target.clone();
+        q.push_back(Check(Box::new(move |app, ui, _r| {
+            if let Some(c) = ui.rects.get("canvas") {
+                t0.set((c.center() - app.canvas_rect.point()) / app.canvas_rect.size());
+            }
+        })));
+        q.push_back(Click("canvas"));
+        q.push_back(Wait(2));
+        let t1 = target.clone();
+        let s2 = spot.clone();
+        q.push_back(Check(Box::new(move |app, _ui, r| {
+            let pos = app.picked.as_ref().map(|p| p.pos);
+            let ok = pos.is_some_and(|p| p.distance(t1.get()) < 0.003);
+            s2.set(pos);
+            res(r, "zoom_pick", ok, format!("a click on the zoomed picture picked {:.3?}, the point under the pointer ({:.3?})", pos, t1.get()));
+        })));
+        q.push_back(Click("zoom_reset"));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let ok = app.zoom == 1.0 && app.pan == Vec2::ZERO && ui.disabled.contains("zoom_out");
+            res(r, "zoom_reset", ok, "the zoom percentage button showed the whole picture again; \"-\" is greyed out".into());
+        })));
+
+        // "Hold: Original" shows the original picture only while it is held.
+        q.push_back(Hold("original_peek", 3));
+        let s3 = spot.clone();
+        q.push_back(Check(Box::new(move |app, _ui, r| {
+            let ok = app.peek_original && app.view == View::Values && app.picked.as_ref().map(|p| p.pos) == s3.get();
+            res(r, "peek_original_held", ok, "holding \"Hold: Original\" shows the original picture over the value study".into());
+        })));
+        q.push_back(Wait(2));
+        let s4 = spot.clone();
+        q.push_back(Check(Box::new(move |app, _ui, r| {
+            let ok = !app.peek_original && app.picked.as_ref().map(|p| p.pos) == s4.get();
+            res(r, "peek_original_released", ok, "letting go shows the study again; the clicked spot stayed".into());
+        })));
+
+        // Tap pop-ups: a tap on a match label keeps its explanation open, a press elsewhere
+        // closes it; a tap on the label in a recipe row does not select the row.
+        q.push_back(Click("recipe_match_0"));
+        q.push_back(Hover("canvas"));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let tip = ui.tooltip_text().unwrap_or_default();
+            let ok = tip.contains("Colour match:") && app.highlight.is_none() && app.view == View::Values;
+            res(r, "tap_tip_pinned", ok, format!("a tap on a recipe's match label kept its explanation open (\"{}\") and did not select the row", tip.lines().next().unwrap_or("no pop-up")));
+        })));
+        q.push_back(ClickAt("method_tip", vec2(0.1, 0.5)));
+        q.push_back(Hover("canvas"));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|_app, ui, r| {
+            let tip = ui.tooltip_text().unwrap_or_default();
+            res(r, "tap_tip_closed", !tip.contains("Colour match:"), "a press elsewhere closed it".into());
+        })));
+        q.push_back(Click("method_info"));
+        q.push_back(Hover("canvas"));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|_app, ui, r| {
+            let tip = ui.tooltip_text().unwrap_or_default();
+            res(r, "info_button", tip.contains("How each colour is reached"), format!("a tap on (i) beside Method explains it: \"{}\"", tip.lines().next().unwrap_or("no pop-up")));
+        })));
+        q.push_back(Click("method_info"));
+        q.push_back(Hover("canvas"));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|_app, ui, r| {
+            let tip = ui.tooltip_text().unwrap_or_default();
+            res(r, "info_button_again", !tip.contains("How each colour is reached"), "a second tap on (i) closed it".into());
+        })));
+
+        // Colour levels view on the desktop: a click on the picture shows that level's recipe
+        // where the clicked spot was.
+        q.push_back(Click("view_colours"));
+        q.push_back(Wait(2));
+        q.push_back(ClickAt("canvas_image", vec2(0.5, 0.25)));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let ok = app.highlight.is_some_and(|i| ui.rects.contains_key(&format!("level_match_{i}"))) && !ui.rects.contains_key("picked_match");
+            res(r, "colour_level_card", ok, format!("in the Colour levels view a click selected level {} and the panel shows its recipe instead of the clicked spot", app.highlight.map_or(0, |i| i + 1)));
+        })));
+
+        // ---------- keys 1 and 2, the palette strip, disabled buttons, Tab, HSL ----------
+
+        // A paint in the palette strip opens it on the Palettes screen.
+        q.push_back(Click("strip_paint_1"));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            let ok = app.screen == Screen::Palettes && app.edit_paint == Some(1) && app.edit_palette == app.palette_idx;
+            res(r, "strip_paint_edit", ok, "a click on the second paint beside the palette opened it in the paint editor".into());
+        })));
+        q.push_back(ScreenKey(1, None));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, _ui, r| res(r, "key_2", app.screen == Screen::Painting, "key 2 went to the Painting screen".into()))));
+        q.push_back(ScreenKey(0, None));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, _ui, r| res(r, "key_1", app.screen == Screen::Palettes, "key 1 went to the Palettes screen".into()))));
+        // In a text field the number is typed, the screen stays.
+        let name0 = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+        let n0 = name0.clone();
+        q.push_back(Check(Box::new(move |app, _ui, _r| {
+            *n0.borrow_mut() = app.edit_palette.zip(app.edit_paint).map(|(p, i)| app.store.palettes[p].paints[i].name.clone()).unwrap_or_default();
+        })));
+        q.push_back(Click("paint_name"));
+        q.push_back(Wait(1));
+        q.push_back(Key(EditKey::End, false));
+        q.push_back(ScreenKey(1, Some('2')));
+        q.push_back(Wait(1));
+        let n1 = name0.clone();
+        q.push_back(Check(Box::new(move |app, _ui, r| {
+            let name = app.edit_palette.zip(app.edit_paint).map(|(p, i)| app.store.palettes[p].paints[i].name.clone()).unwrap_or_default();
+            let ok = app.screen == Screen::Palettes && name == format!("{}2", n1.borrow());
+            res(r, "key_in_field", ok, format!("in a text field 2 is typed (\"{name}\"), the screen stays"));
+        })));
+        q.push_back(Backspace(1));
+        q.push_back(Escape);
+        q.push_back(Wait(1));
+
+        // Up and Down are greyed out at the ends of the list and do nothing there.
+        let order = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+        let names = |app: &App| app.edit_palette.map(|p| app.store.palettes[p].paints.iter().map(|x| x.name.clone()).collect::<Vec<_>>()).unwrap_or_default();
+        let o0 = order.clone();
+        q.push_back(Check(Box::new(move |app, _ui, _r| *o0.borrow_mut() = names(app))));
+        q.push_back(Click("paint_up"));
+        q.push_back(Wait(2));
+        q.push_back(Click("paint_up"));
+        q.push_back(Wait(2));
+        let o1 = order.clone();
+        q.push_back(Check(Box::new(move |app, ui, r| {
+            let before = o1.borrow();
+            let now = names(app);
+            let moved = before.len() > 1 && now[0] == before[1] && now[1] == before[0] && now[2..] == before[2..];
+            let ok = moved && app.edit_paint == Some(0) && ui.disabled.contains("paint_up") && !ui.disabled.contains("paint_down");
+            res(r, "paint_up_disabled", ok, format!("Up moved the second paint to the top, then was greyed out and did nothing: {}", now.join(", ")));
+        })));
+
+        // Tab goes on to the next text field and selects its text; Shift+Tab goes back.
+        q.push_back(Click("paint_name"));
+        q.push_back(Wait(1));
+        q.push_back(Tab(false));
+        q.push_back(Wait(1));
+        q.push_back(Type("PX9"));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let code = app.edit_palette.zip(app.edit_paint).map(|(p, i)| app.store.palettes[p].paints[i].pigment.clone()).unwrap_or_default();
+            let ok = ui.focus.as_deref() == Some("paint_code") && code == "PX9";
+            res(r, "tab_next_field", ok, format!("Tab went from Name to Pigment and selected it; typing replaced it: \"{code}\""));
+        })));
+        q.push_back(Tab(true));
+        q.push_back(Wait(1));
+        q.push_back(Type("Tabbed"));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let name = app.edit_palette.zip(app.edit_paint).map(|(p, i)| app.store.palettes[p].paints[i].name.clone()).unwrap_or_default();
+            let ok = ui.focus.as_deref() == Some("paint_name") && name == "Tabbed";
+            res(r, "tab_previous_field", ok, format!("Shift+Tab went back to Name: \"{name}\""));
+        })));
+        q.push_back(Escape);
+        q.push_back(Wait(1));
+
+        // HSL sliders: lightness changes, hue stays.
+        let hsl0 = std::rc::Rc::new(std::cell::Cell::new([0.0f32; 3]));
+        let paint_hsl = |app: &App| app.edit_palette.zip(app.edit_paint).map(|(p, i)| crate::colour::srgb8_to_hsl(app.store.palettes[p].paints[i].color)).unwrap_or_default();
+        let h0 = hsl0.clone();
+        q.push_back(Check(Box::new(move |app, _ui, _r| h0.set(paint_hsl(app)))));
+        q.push_back(Click("paint_colour_mode_1"));
+        q.push_back(Wait(2));
+        q.push_back(SliderTo("paint_hsl_2", 0.25));
+        q.push_back(Wait(2));
+        let h1 = hsl0.clone();
+        q.push_back(Check(Box::new(move |app, ui, r| {
+            let (was, now) = (h1.get(), paint_hsl(app));
+            let hue_kept = was[1] < 10.0 || ((now[0] - was[0] + 540.0) % 360.0 - 180.0).abs() < 4.0;
+            let ok = app.hsl_mode && ui.rects.contains_key("paint_hsl_0") && !ui.rects.contains_key("paint_rgb_0") && (now[2] - 25.0).abs() < 1.5 && hue_kept;
+            res(r, "hsl_lightness", ok, format!("HSL sliders: lightness {:.0}% -> {:.0}%, hue {:.0} -> {:.0} degrees", was[2], now[2], was[0], now[0]));
+        })));
+        q.push_back(Click("paint_colour_mode_0"));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            res(r, "hsl_back_to_rgb", !app.hsl_mode && ui.rects.contains_key("paint_rgb_0"), "RGB brings the R, G, B sliders back".into());
+        })));
+
+        // Mixing chart: pointing at a lighter step names the paint and how it was lightened.
+        q.push_back(HoverAt("mixing_tints", vec2(0.95, 0.02)));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            let tip = app.chart_tip.clone().unwrap_or_default();
+            let ok = tip.contains("white)") || tip.contains("water: ");
+            res(r, "mixing_chart_tint", ok, format!("pointing at the lightest step of the first paint: \"{tip}\""));
+        })));
+
+        // The palette column scrolls once its palettes no longer fit the window.
+        for _ in 0..8 {
+            q.push_back(Click("new_palette_2"));
+            q.push_back(Wait(1));
+        }
+        q.push_back(Wheel("palette_row_0", vec2(0.5, 0.5), -3.0));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let bar = ui.rects.contains_key("palette_scrollbar");
+            res(r, "palette_column_scroll", bar && app.palette_scroll > 0.0, format!("with {} palettes the palette column has a scroll bar ({bar}) and the wheel scrolled it {:.0} px", app.store.palettes.len(), app.palette_scroll));
+        })));
+        q.push_back(Wheel("palette_scrollbar", vec2(0.5, 0.5), 30.0));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, _ui, r| res(r, "palette_column_scroll_back", app.palette_scroll == 0.0, "and back up to the top".into()))));
+
+        // ---------- no picture: the canvas offers one, Export PDF is greyed out ----------
+        q.push_back(Click("tab_painting"));
+        q.push_back(Wait(2));
+        q.push_back(Click("close_image"));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            if let Some(p) = &app.export_path_override {
+                let _ = std::fs::remove_file(p);
+            }
+            let ok = app.img.is_none() && ui.rects.contains_key("empty_open_image") && ui.rects.contains_key("empty_sample_image");
+            res(r, "empty_canvas", ok, "with no picture the canvas offers Open picture... and the sample picture".into());
+        })));
+        q.push_back(Hover("export_pdf"));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|_app, ui, r| {
+            let tip = ui.tooltip_text().unwrap_or_default();
+            let ok = tip.contains("Open a picture") && ui.disabled.contains("export_pdf");
+            res(r, "export_pdf_disabled_tip", ok, format!("Export PDF... is greyed out and says why: \"{tip}\""));
+        })));
+        q.push_back(Click("export_pdf"));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            let written = app.export_path_override.as_ref().is_some_and(|p| p.exists());
+            res(r, "export_pdf_disabled", !written, "a click on the greyed-out Export PDF... does nothing".into());
+        })));
+        q.push_back(Click("empty_sample_image"));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let ok = app.img.as_ref().is_some_and(|i| i.name == "Sample landscape") && !ui.rects.contains_key("empty_open_image");
+            res(r, "empty_canvas_sample", ok, "\"Use sample picture\" on the empty canvas opened the sample".into());
+        })));
         SelfTest { queue: q, mouse: vec2(5.0, 5.0), pending: VecDeque::new(), results: Vec::new(), frames: 0 }
     }
 
@@ -1196,6 +1527,30 @@ impl SelfTest {
                     Some(p) => self.pending.push_back(Input { mouse: p, ..Default::default() }),
                     None => self.results.push(StepResult { step: format!("hover {id}"), passed: false, detail: "control not on screen".into() }),
                 },
+                Action::HoverAt(id, n) => {
+                    if let Some(r) = ui.rects.get(id) {
+                        self.pending.push_back(Input { mouse: r.point() + r.size() * n, ..Default::default() });
+                    }
+                }
+                Action::Hold(id, n) => match centre(ui, id) {
+                    Some(p) => {
+                        self.pending.push_back(Input { mouse: p, ..Default::default() });
+                        self.pending.push_back(Input { mouse: p, down: true, pressed: true, ..Default::default() });
+                        for _ in 0..n {
+                            self.pending.push_back(Input { mouse: p, down: true, ..Default::default() });
+                        }
+                    }
+                    None => self.results.push(StepResult { step: format!("hold {id}"), passed: false, detail: "control not on screen".into() }),
+                },
+                Action::Wheel(id, at, notches) => {
+                    if let Some(r) = ui.rects.get(id) {
+                        self.pending.push_back(Input { mouse: r.point() + r.size() * at, wheel: notches, ..Default::default() });
+                    }
+                }
+                Action::Tab(shift) => self.pending.push_back(Input { mouse: self.mouse, tab: Some(shift), ..Default::default() }),
+                Action::ScreenKey(k, c) => {
+                    self.pending.push_back(Input { mouse: self.mouse, screen_key: Some(k), edits: c.map(Edit::Char).into_iter().collect(), ..Default::default() });
+                }
                 Action::ClickAt(id, n) => {
                     if let Some(r) = ui.rects.get(id) {
                         self.click(r.point() + r.size() * n);

@@ -56,9 +56,10 @@ pub fn open_picture() {
     unsafe { pc_open_picture() }
 }
 
-/// Places the browser's file input over the "Open picture" button at `r` (logical px = CSS
-/// px) for this frame. Safari and every browser on iOS open a file chooser only from the
-/// click or tap itself, so the button's own reaction a frame later would come too late.
+/// Places a label for the browser's file input over an "Open picture" button at `r` (logical
+/// px = CSS px) for this frame; each call in a frame gets its own label. Safari and every
+/// browser on iOS open a file chooser only from the click or tap itself, so the button's own
+/// reaction a frame later would come too late.
 pub fn picture_button(r: macroquad::math::Rect) {
     unsafe { pc_picture_button(r.x, r.y, r.w, r.h) }
 }

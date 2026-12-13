@@ -46,12 +46,13 @@
 
     // ---------- open a picture ----------
 
-    // A see-through label for the file input lies over "Open picture..." (pc_picture_button),
-    // so the click or tap itself opens the chooser, as WebKit requires. pc_open_picture is
-    // for the app asking at another time; it goes through the sheet when needed.
+    // A see-through label for the file input lies over each "Open picture..." button
+    // (pc_picture_button, one label per button drawn this frame), so the click or tap itself
+    // opens the chooser, as WebKit requires. pc_open_picture is for the app asking at another
+    // time; it goes through the sheet when needed.
     let input = null;
-    let pick = null;
-    let pickSeen = false;
+    const picks = []; // labels, reused frame after frame
+    let picksUsed = 0; // labels placed this frame
     let picture = null; // { name: Uint8Array, data: Uint8Array } until the app takes it
 
     function chooser() {
@@ -72,12 +73,22 @@
                     picture = { name: encoder.encode(file.name), data };
                 }
             });
-            pick = document.createElement("label");
-            pick.htmlFor = input.id;
-            pick.className = "pc-pick";
-            document.body.append(input, pick);
+            document.body.append(input);
         }
         return input;
+    }
+
+    // The label for the next "Open picture..." button of this frame.
+    function nextPick() {
+        chooser();
+        if (picksUsed === picks.length) {
+            const pick = document.createElement("label");
+            pick.htmlFor = input.id;
+            pick.className = "pc-pick";
+            document.body.append(pick);
+            picks.push(pick);
+        }
+        return picks[picksUsed++];
     }
 
     // ---------- import palettes ----------
@@ -247,13 +258,14 @@
                 }
             }
             seen.clear();
-            if (!pickSeen && pick != null) pick.style.display = "none";
-            pickSeen = false;
+            for (let i = picksUsed; i < picks.length; i++) {
+                if (picks[i].style.display !== "none") picks[i].style.display = "none";
+            }
+            picksUsed = 0;
         };
 
         env.pc_picture_button = (x, y, w, h) => {
-            chooser();
-            pickSeen = true;
+            const pick = nextPick();
             pick.style.display = "block";
             pick.style.left = x + "px";
             pick.style.top = y + "px";

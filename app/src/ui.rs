@@ -291,6 +291,8 @@ pub struct Ui {
     /// Names of on-screen information drawn this frame (read by the self-test).
     pub hud: HashSet<String>,
     pub prev_hud: HashSet<String>,
+    /// Buttons drawn greyed out (disabled) this frame (read by the self-test).
+    pub disabled: HashSet<String>,
     popup: Option<Popup>,
     popup_result: Option<(String, Pick)>,
     tooltip: Option<Tooltip>,
@@ -359,6 +361,7 @@ impl Ui {
             prev_rects: HashMap::new(),
             hud: HashSet::new(),
             prev_hud: HashSet::new(),
+            disabled: HashSet::new(),
             popup: None,
             popup_result: None,
             tooltip: None,
@@ -422,6 +425,7 @@ impl Ui {
         }
         self.prev_rects = std::mem::take(&mut self.rects);
         self.prev_hud = std::mem::take(&mut self.hud);
+        self.disabled.clear();
         self.prev_field_order = std::mem::take(&mut self.field_order);
         self.select_all_on_focus = None;
         // a text field or list not drawn last frame (another screen or pane) lets go of the keyboard
@@ -969,11 +973,17 @@ impl Ui {
     /// "Open picture" button. In the browser the file input lies over it (see
     /// `web::picture_button`); the click then goes to the browser, not to the app.
     pub fn picture_button(&mut self, id: &str, r: Rect, label: &str) -> bool {
+        self.picture_button_ex(id, r, label, false)
+    }
+
+    /// `picture_button` drawn like `button_ex` (`selected`: the main action). Several may be
+    /// on screen at once; each gets its own label in the browser.
+    pub fn picture_button_ex(&mut self, id: &str, r: Rect, label: &str, selected: bool) -> bool {
         #[cfg(target_arch = "wasm32")]
         if r.y >= self.clip_top && self.popup.is_none() && !self.covered {
             crate::web::picture_button(r);
         }
-        self.button(id, r, label)
+        self.button_ex(id, r, label, selected)
     }
 
     /// "Support on Ko-fi" button: a blue heart, then the label.
@@ -993,6 +1003,9 @@ impl Ui {
 
     pub fn button_ex_enabled(&mut self, id: &str, r: Rect, label: &str, selected: bool, enabled: bool) -> bool {
         self.mark(id, r);
+        if !enabled {
+            self.disabled.insert(id.to_string());
+        }
         let hov = enabled && self.hovered(r);
         let bg = if !enabled {
             PANEL

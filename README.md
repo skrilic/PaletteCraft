@@ -17,7 +17,8 @@ for every colour, made from the paints in your own palettes.
 - **Palettes** – build any number of palettes (e.g. *Watercolor 1*, *Acrylic 2*). Each paint
   has a name, pigment code (e.g. `PR206`), transparency (transparent / half-transparent /
   opaque), masstone colour and tinting strength. Pick from a library of 45 common pigments
-  or enter your own. Each palette shows a chart of every pair of its paints mixed.
+  or enter your own, setting its colour with RGB or HSL sliders or a hex code. Each palette
+  shows a chart of every pair of its paints mixed and of each paint lightened.
 - **Colour library** – besides the fixed general library of 45 pigments, keep your own
   colours: name, pigment(s), transparency, colour, brand (e.g. your paint maker, or
   *My colours*) and what they are for (watercolor, acrylic, oil). Add them with
@@ -31,6 +32,9 @@ for every colour, made from the paints in your own palettes.
 - **Picture views** – original, greyscale, value levels (2–10), colour levels (2–24) and
   contours: a line drawing of the picture's edges with adjustable detail, which can also
   be drawn on top of any other view.
+- **Zoom and compare** – zoom the picture with the mouse wheel or *+* / *-* (up to 800%)
+  and drag it around; hold *Hold: Original* (or O or Space) to see the original picture
+  over a study.
 - **Crop** – free or fixed aspect ratios (1:1, 4:5, 3:4, 2:3, 5:4, 4:3, 3:2, 16:9), with undo.
 - **Composition overlays** – rule of thirds, golden ratio grid (lines at 38.2% and 61.8%),
   Fibonacci spiral (mirrorable) or a square grid
@@ -43,8 +47,9 @@ for every colour, made from the paints in your own palettes.
   new picture begins with them.
 - **Mixing recipes** – every colour level gets a recipe such as
   *"4 Cobalt Blue + 2 Crimson + 1 Yellow Deep, water: like coffee"* with a match rating
-  (excellent / good / close / rough, by colour difference dE); hover the rating for an
-  explanation. Click anywhere on the picture to get a recipe for that spot.
+  (excellent / good / close / rough, by colour difference dE); point at or tap the rating
+  for an explanation. Click anywhere on the picture to get a recipe for that spot; in the
+  colour levels view, a click picks that colour level and shows its recipe.
 - **Spectral mixing** – by default each paint's colour is turned into a smooth reflectance
   curve and mixed wavelength by wavelength (spectral Kubelka-Munk, 31 bands from 400 to
   700 nm), which behaves more like real paint: a red and its complementary green
@@ -62,7 +67,8 @@ for every colour, made from the paints in your own palettes.
 - **Keyboard** – the palette, paint, colour library and recipe lists and the dropdown
   menus work with the arrow keys, Page Up / Page Down, Home / End, Enter and Escape: e.g.
   type a name in the library's search field, press Down and Enter to add that colour, or
-  step through the colour levels of the picture with Up and Down in the recipe list.
+  step through the colour levels of the picture with Up and Down in the recipe list. Tab
+  and Shift+Tab move between text fields, and the 1 and 2 keys switch screens.
 - **Export PDF** – the *Export PDF...* button saves a reference brochure (A4) with the
   original picture, the value study with its percentages, the contour drawing, the chosen
   palette with its mixing chart, and a recipe for every colour level using the chosen

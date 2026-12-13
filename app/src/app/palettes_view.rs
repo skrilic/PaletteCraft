@@ -5,6 +5,10 @@ use crate::colour::{from_hex, hsl_to_srgb8, srgb8_to_hsl};
 use crate::km::Lighten;
 use crate::palette::{EXPORT_FILE_NAME, Paint};
 use super::dialog::{Confirm, name_list};
+
+/// Desktop: the colour library list keeps at least this many rows; on a short window the whole
+/// right column scrolls instead.
+const LIB_MIN_ROWS: f32 = 6.0;
 use crate::ui::{ACCENT, ACCENT_DIM, PANEL2, rrect, swatch};
 
 impl App {
@@ -332,6 +336,7 @@ impl App {
     }
 
     fn mixing_chart(&mut self, ui: &mut Ui, r: Rect, pi: usize) {
+        self.chart_tip = None;
         let pal = &self.store.palettes[pi];
         let n = pal.paints.len();
         if n == 0 {
@@ -376,8 +381,10 @@ impl App {
         let lx = ox + grid_w + 24.0;
         let tc = ((r.x + r.w - lx) / tint_steps.len() as f32).clamp(8.0, cell.max(20.0));
         ui.text(if water { "with water  ->" } else { "with white  ->" }, lx, oy + cell * 0.6, 12.0, MUTED);
+        let ladder = Rect::new(lx, oy + cell, tc * tint_steps.len() as f32, cell * n as f32);
+        ui.mark("mixing_tints", ladder);
         if water {
-            draw_rectangle(lx, oy + cell, tc * tint_steps.len() as f32, cell * n as f32, col(m.paper_srgb()));
+            draw_rectangle(ladder.x, ladder.y, ladder.w, ladder.h, col(m.paper_srgb()));
         }
         for i in 0..n {
             for (k, l) in tint_steps.iter().enumerate() {
@@ -397,6 +404,7 @@ impl App {
         }
         let ty = oy + grid_w + 22.0;
         let hint = if Self::compact() { "Tap a square to see which paints it mixes." } else { "Point at a square to see which paints it mixes." };
+        self.chart_tip = tip.clone();
         let text = tip.clone().unwrap_or_else(|| hint.into());
         ui.text_fit(&text, ox, ty, 14.0, if tip.is_none() { MUTED } else { TEXT }, r.w);
     }
@@ -676,7 +684,7 @@ impl App {
         let row_h = 28.0;
         // compact: the whole pane scrolls, so every row is drawn; on short desktop windows,
         // keep at least 6 rows visible and let the whole right column scroll.
-        let visible = if compact { rows.len().max(1) } else { ((bottom - y - 8.0) / row_h).floor().max(6.0) as usize };
+        let visible = if compact { rows.len().max(1) } else { ((bottom - y - 8.0) / row_h).floor().max(LIB_MIN_ROWS) as usize };
         let list = Rect::new(x, y, bw, visible as f32 * row_h);
         if !compact {
             let scrolled = ui.scroll_rows(list, row_h, 2);

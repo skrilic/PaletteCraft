@@ -4,8 +4,14 @@
     {
       "name": "screens",
       "group": "flow",
-      "value": "Palettes, Painting",
+      "value": "Palettes, Painting (tabs; keys 1 and 2 when not typing)",
       "source": "request"
+    },
+    {
+      "name": "first start",
+      "group": "flow",
+      "value": "opens on Painting like every start; with no picture the canvas offers Open picture... and Use sample picture",
+      "source": "request: UX review, 13 December 2026"
     },
     {
       "name": "open picture",
@@ -53,6 +59,39 @@
       "estimated": true
     },
     {
+      "name": "zoom per wheel notch",
+      "group": "controls",
+      "value": 1.18,
+      "unit": "x, about the pointer",
+      "estimated": true
+    },
+    {
+      "name": "zoom per button press",
+      "group": "controls",
+      "value": 1.25,
+      "unit": "x",
+      "estimated": true
+    },
+    {
+      "name": "zoom max",
+      "group": "controls",
+      "value": 8,
+      "unit": "x (800%)",
+      "estimated": true
+    },
+    {
+      "name": "move zoomed picture",
+      "group": "controls",
+      "value": "drag on the picture; picks no spot",
+      "source": "request: UX review, 13 December 2026"
+    },
+    {
+      "name": "original while held",
+      "group": "controls",
+      "value": "Hold: Original button, O or Space",
+      "source": "request: UX review, 13 December 2026"
+    },
+    {
       "name": "crop",
       "group": "controls",
       "value": "drag frame, corner handles, apply / undo",
@@ -72,10 +111,42 @@
       "estimated": true
     },
     {
+      "name": "crop bar",
+      "group": "controls",
+      "value": "desktop: Full, Apply crop, Cancel at the bottom of the picture area",
+      "source": "request: UX review, 13 December 2026"
+    },
+    {
       "name": "list scroll",
       "group": "controls",
       "value": "mouse wheel, 1 row per notch; drag the list; scroll bar beside the paint list, colour library and recipe list",
       "estimated": true
+    },
+    {
+      "name": "panel scroll (desktop)",
+      "group": "controls",
+      "value": "Painting left panel, Palettes palette and editor columns: wheel, drag, 3 px scroll bar",
+      "source": "request: UX review, 13 December 2026"
+    },
+    {
+      "name": "colour library rows min (desktop)",
+      "group": "controls",
+      "value": 6,
+      "unit": "rows",
+      "note": "below that the whole editor column scrolls",
+      "estimated": true
+    },
+    {
+      "name": "greyed-out buttons",
+      "group": "controls",
+      "value": "Crop..., Undo crop, Remove, Up, Down, Add to palette, Fewer paints..., Export PDF..., zoom - / +",
+      "source": "request: UX review, 13 December 2026"
+    },
+    {
+      "name": "tap for explanations",
+      "group": "controls",
+      "value": "match ratings, layer chips, (i) beside Method and Mixing model: a tap keeps the pop-up open until the next press elsewhere",
+      "source": "request: UX review, 13 December 2026"
     },
     {
       "name": "delete palette needs confirm",
@@ -589,6 +660,24 @@
       "source": "request: \"check pigment, transparency, name and brand ... and not add it again; editing a colour in the library should update all palettes ... or remove it from all palettes if deleted\""
     },
     {
+      "name": "colour sliders",
+      "group": "palettes",
+      "value": "RGB or HSL switch beside the swatch",
+      "source": "request: UX review, 13 December 2026"
+    },
+    {
+      "name": "mixing chart lighter steps named",
+      "group": "palettes",
+      "value": "pointing at a square names the paints, water load or parts of white, and the hex colour",
+      "source": "request: UX review, 13 December 2026"
+    },
+    {
+      "name": "palette strip click",
+      "group": "palettes",
+      "value": "opens the paint in the paint editor on the Palettes screen",
+      "source": "request: UX review, 13 December 2026"
+    },
+    {
       "name": "text field editing",
       "group": "controls",
       "value": "cursor (click, Left/Right, Home/End, Up/Down, word jumps with Option or Ctrl), Shift selects, select all / copy / cut / paste with Cmd (macOS) or Ctrl, Delete; at most 60 characters",
@@ -689,6 +778,12 @@
       "source": "request"
     },
     {
+      "name": "tab between text fields",
+      "group": "controls",
+      "value": "Tab / Shift+Tab: next / previous text field in drawing order, text selected (desktop)",
+      "source": "request: UX review, 13 December 2026"
+    },
+    {
       "name": "scroll bar grab margin",
       "group": "controls",
       "value": 5,
@@ -736,6 +831,20 @@
       "group": "window",
       "value": 104,
       "unit": "px",
+      "estimated": true
+    },
+    {
+      "name": "compact recipes options",
+      "group": "window",
+      "value": "folded behind a summary line and Options v / Hide ^; folded at start",
+      "source": "request: UX review, 13 December 2026"
+    },
+    {
+      "name": "status in top bar min width",
+      "group": "window",
+      "value": 180,
+      "unit": "px",
+      "note": "less free room: the message appears at the bottom of the window",
       "estimated": true
     },
     {

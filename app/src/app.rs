@@ -33,6 +33,11 @@ pub const COMPACT_W: f32 = 900.0;
 pub const PANE_BAR: f32 = 44.0;
 /// Compact layout: height of the clicked-spot card under the picture.
 pub const PICKED_CARD_H: f32 = 104.0;
+/// Canvas zoom: factor per mouse wheel notch (about the pointer), per "+" / "-" press, and
+/// the largest zoom (1 = the whole picture fits the canvas).
+pub const ZOOM_WHEEL: f32 = 1.18;
+pub const ZOOM_STEP: f32 = 1.25;
+pub const ZOOM_MAX: f32 = 8.0;
 
 pub const CROP_ASPECTS: [(&str, f32); 9] = [
     ("Free", 0.0),
@@ -230,21 +235,25 @@ pub struct App {
     pub pane_palettes: usize,
     /// Compact layout: how far the current pane is scrolled (px).
     pane_scroll: f32,
-    /// Desktop panel scroll offsets (px).
-    left_scroll: f32,
-    palette_scroll: f32,
-    editor_scroll: f32,
+    /// Desktop panel scroll offsets (px): the Painting screen's left panel, the Palettes
+    /// screen's palette column and editor column.
+    pub left_scroll: f32,
+    pub palette_scroll: f32,
+    pub editor_scroll: f32,
     /// Compact layout: whether the mixing options above recipes are expanded.
     recipes_options_open: bool,
-    /// Canvas zoom (1.0 = fit to view) and pan offset in normalized image units.
-    zoom: f32,
-    pan: Vec2,
-    /// Temporarily showing the original picture for Before/After comparison.
-    peek_original: bool,
+    /// Canvas zoom (1.0 = fit to view, up to `ZOOM_MAX`) and pan offset in picture units
+    /// (0 = centred).
+    pub zoom: f32,
+    pub pan: Vec2,
+    /// The original picture is shown while "Hold: Original" (or O / Space) is held.
+    pub peek_original: bool,
     /// `--view` screenshot mode: suppress canvas corner HUD controls.
     pub clean_canvas: bool,
     /// Colour editor sliders: false = RGB, true = HSL.
-    hsl_mode: bool,
+    pub hsl_mode: bool,
+    /// What the mixing chart says about the square under the pointer (read by the self-test).
+    pub chart_tip: Option<String>,
     /// First time the app started (no saved palettes yet).
     first_start: bool,
     /// Asks GitHub whether a newer version is out (when the "About" dialog opens).
@@ -338,6 +347,7 @@ impl App {
             peek_original: false,
             clean_canvas: false,
             hsl_mode: false,
+            chart_tip: None,
             first_start,
             update: crate::update::UpdateCheck::new(),
             about_open: false,

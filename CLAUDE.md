@@ -75,15 +75,33 @@ python3 -m http.server -d target/web 8080     # serve it locally
   `MINIQUAD_NO_ACTIVATE=1` in background modes.
 - `app.rs` – `App` state (`Screen::{Palettes, Painting}`, `View`, crop, picked colour,
   incremental recipe search). Screens are split into `app/painting_view.rs` and
-  `app/palettes_view.rs` as `impl App` blocks.
+  `app/palettes_view.rs` as `impl App` blocks. Every start opens on Painting; with no
+  picture `empty_canvas` draws a card (`empty_open_image`, `empty_sample_image`; the
+  starter palette is named when `first_start`). Desktop panels taller than the window
+  scroll with `ui.scroll_px` + `ui.scrollbar_px` (`left_scroll`, `palette_scroll`,
+  `editor_scroll`; their panel functions return the y where they end). The canvas zooms
+  and pans (`App::zoom`, `pan`, `ZOOM_WHEEL` / `ZOOM_STEP` / `ZOOM_MAX`; reset in
+  `image_changed`); `canvas_rect` is the zoomed picture, picking maps through it. Canvas
+  corner controls (`original_peek`, `zoom_out`, `zoom_reset`, `zoom_in`) are hit-tested
+  before the picture and left out when `clean_canvas` (`--view` screenshots);
+  `peek_original` shows `orig_tex` while the button, O or Space is held. While cropping
+  on the desktop a bar floats on the canvas (`canvas_crop_full`, `canvas_crop_apply`,
+  `canvas_crop_cancel`). The keys 1 and 2 (`Input::screen_key`) switch screens in
+  `App::frame`, only when no text field, menu or dialog has the keyboard.
 - `ui.rs` – own immediate-mode widgets. Every widget registers its rect under a string id;
   `selftest.rs` clicks widgets by those ids. **Renaming a widget id breaks the self-test.**
   Popup items are `"<id>#<n>"`; `ui.tooltip` is drawn last in `Ui::end` (tabs = columns).
+  `ui.tooltip_tappable` also opens on a tap and stays (`pinned_tip`) until the next press
+  elsewhere, a second tap or Escape; `ui.info_button` draws a small (i) that does the same.
+  Use it for labels whose explanation matters on touch screens (match ratings, layer chips).
+  `ui.button_enabled` / `button_ex_enabled` grey a button out (no hover, no click) and list
+  its id in `Ui::disabled` for the self-test; prefer that to a button that silently does
+  nothing.
   `ui.clicked` fires on release without dragging (a tap), so drags can scroll on touch
   screens; use `ui.pressed_in` for things that are dragged (sliders, crop frame).
   Scroll with `ui.scroll_rows` (row lists) or `ui.scroll_px` (whole panes), not the wheel alone;
   a row list also gets `ui.scrollbar` (draggable thumb; its press sets `dragged`, so it is
-  never a tap on the row beside it).
+  never a tap on the row beside it), a pixel-scrolled pane `ui.scrollbar_px`.
   Keyboard input comes as `Input::edits` (`Edit::{Char, Key(EditKey, shift), Paste}`) for
   text fields and `Input::nav` (`Nav::{Up, Down, PageUp, PageDown, Home, End, Delete}`) for
   lists and menus, both read from a macroquad input subscriber (key repeat, modifiers; Cmd
@@ -103,14 +121,21 @@ python3 -m http.server -d target/web 8080     # serve it locally
   scrolls with `ui::scroll_to_show` (compact panes: `App::pane_show`). `Ui::list_focus` is
   the clicked list, else the one under the pointer gets the keys; text fields and an open
   menu (`Popup::hot`, keys in `Ui::popup_keys`) come first. `ui.field_down(id)` hands
-  Down from a text field to the list under it (the library search).
+  Down from a text field to the list under it (the library search). `Input::tab` (Tab /
+  Shift+Tab) moves `focus` to the next / previous text field in `prev_field_order` (fields
+  in the order drawn last frame) and selects its text.
 - Compact layout (`App::compact()`, window narrower than `COMPACT_W`): one pane at a time,
   picked in the pane bar (`pane_painting` / `pane_palettes`). Panels lay out by their rect's
   width, so the same panel functions serve both layouts; content scrolled under the bars is
-  covered by them and `ui.set_clip_top` keeps it from reacting. The self-test runs at
-  1400 x 880 only, so it does not cover the compact layout.
-- `selftest.rs` – queue of `Action`s (click, drag, type, wait, check) producing synthetic
-  `Input` per frame; checks read `App` state directly.
+  covered by them and `ui.set_clip_top` keeps it from reacting. On the Recipes pane the
+  mixing options fold behind a summary (`recipes_options_open`, button
+  `compact_mix_options`). The self-test runs at 1400 x 880 only, so it does not cover the
+  compact layout, nor the Painting left panel's scrolling (it fits there; the palette
+  column's scrolling is tested with more palettes).
+- `selftest.rs` – queue of `Action`s (click, drag, type, wait, check, plus hover, hold,
+  wheel, Tab and the screen keys) producing synthetic `Input` per frame; checks read `App`
+  state directly. `Hold` leaves the button down until the next action; checks of the
+  pointer-only parts read `App::chart_tip` (mixing chart) and `Ui::tooltip_text`.
 - `km.rs` – two-constant Kubelka-Munk per channel: `MixModel::Spectral` (default, the
   `spectral::BANDS` wavelength bands) or `MixModel::Rgb` (linear RGB); `Mixer::new(palette,
   model)`. Watercolor = film over paper
@@ -125,7 +150,8 @@ python3 -m http.server -d target/web 8080     # serve it locally
   `FULL_GLAZE_DE` of the masstone); `Recipe::glazes`
   holds them, `Mixer::stages` gives the colour after each layer, and `part_pieces` /
   `describe_lighten` word layered recipes (ASCII only: the PDF uses Helvetica).
-- `fewer.rs` – "Fewer paints..." (button `fewer_paints` at the end of the palette strip):
+- `fewer.rs` – "Fewer paints..." (button `fewer_paints` at the end of the palette strip,
+  whose paints `strip_paint_<i>` open in the paint editor):
   `FewerPaints` looks for the fewest palette paints whose recipes for the colour levels
   stay `as_good` as the whole palette's (same `match_band`, dE within `FEWER_DE_SLACK`):
   unused paints go, then greedy rounds try each kept paint without it (`Mixer::only`: same
@@ -141,7 +167,8 @@ python3 -m http.server -d target/web 8080     # serve it locally
   so a white reflector is white). Unit tests round-trip the whole sRGB cube.
 - `imgproc.rs` – working copy capped at `WORK_MAX_SIDE`; crops apply to the full original.
   Colour levels = seeded k-means++ in Lab (deterministic).
-- `colour.rs` – sRGB/linear/Lab, CIE76 ΔE. `palette.rs` – `Paint`, `Palette`, `Store`,
+- `colour.rs` – sRGB/linear/Lab, CIE76 ΔE, HSL (`srgb8_to_hsl` / `hsl_to_srgb8`, for the
+  colour editors' RGB / HSL switch `<id>_colour_mode`, `App::hsl_mode`). `palette.rs` – `Paint`, `Palette`, `Store`,
   45-pigment `LIBRARY` (fixed, brand "General"), JSON persistence through `storage.rs`.
   A palette `Paint` has a `brand` (empty for typed-in paints, "General" for the general
   library); `Paint::is_colour` (name, pigment, transparency, brand; no case or surrounding
@@ -187,9 +214,10 @@ python3 -m http.server -d target/web 8080     # serve it locally
   longer counts an action as the user's (`navigator.userActivation`), palettecraft.js shows a small
   sheet with a real button for one more tap. WebKit (Safari, every iOS browser) opens a
   file chooser only inside the click or tap handler itself, so palettecraft.js always shows the
-  sheet there, and `Ui::picture_button` ("Open picture...") lays a see-through `<label>`
+  sheet there, and `Ui::picture_button` / `picture_button_ex` ("Open picture...", also on
+  the empty canvas; one label per button drawn in a frame) lays a see-through `<label>`
   for the file input over the button each frame, so the tap goes straight to the browser.
-  `web::frame_end` (in `Ui::end`) hides the inputs and that label when not drawn. `rfd` and `dirs` are desktop-only
+  `web::frame_end` (in `Ui::end`) hides the inputs and labels not drawn this frame. `rfd` and `dirs` are desktop-only
   dependencies; code using them is `cfg`-gated. Don't use `std::time::{Instant, SystemTime}`
   (they panic in wasm); use `miniquad::date::now()`. The web build embeds
   `assets/fonts/DejaVuSans.ttf`. Bump `PLUGIN_VERSION` in `web.rs` together with `version`

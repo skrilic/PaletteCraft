@@ -412,8 +412,8 @@ impl App {
 
         if !on_hud && ui.hovered(area) && ui.input.wheel != 0.0 {
             let old_zoom = self.zoom;
-            let factor = if ui.input.wheel > 0.0 { 1.18 } else { 1.0 / 1.18 };
-            let new_zoom = (old_zoom * factor).clamp(1.0, 8.0);
+            let factor = if ui.input.wheel > 0.0 { ZOOM_WHEEL } else { 1.0 / ZOOM_WHEEL };
+            let new_zoom = (old_zoom * factor).clamp(1.0, ZOOM_MAX);
             if (new_zoom - old_zoom).abs() > 1e-4 {
                 let ow = base_ir.w * old_zoom;
                 let oh = base_ir.h * old_zoom;
@@ -523,7 +523,7 @@ impl App {
             let zr = Rect::new(zoom_bar.x + 28.0, zoom_bar.y + 2.0, 56.0, 24.0);
             let zp = Rect::new(zoom_bar.x + 84.0, zoom_bar.y + 2.0, 26.0, 24.0);
             if ui.button_enabled("zoom_out", zm, "-", self.zoom > 1.0) {
-                self.zoom = (self.zoom / 1.25).max(1.0);
+                self.zoom = (self.zoom / ZOOM_STEP).max(1.0);
                 if self.zoom <= 1.001 {
                     self.zoom = 1.0;
                     self.pan = Vec2::ZERO;
@@ -534,8 +534,8 @@ impl App {
                 self.zoom = 1.0;
                 self.pan = Vec2::ZERO;
             }
-            if ui.button_enabled("zoom_in", zp, "+", self.zoom < 8.0) {
-                self.zoom = (self.zoom * 1.25).min(8.0);
+            if ui.button_enabled("zoom_in", zp, "+", self.zoom < ZOOM_MAX) {
+                self.zoom = (self.zoom * ZOOM_STEP).min(ZOOM_MAX);
             }
         }
     }
@@ -562,7 +562,7 @@ impl App {
         let bw = ((card.w - 48.0 - 10.0) / 2.0).min(190.0);
         let total_w = bw * 2.0 + 10.0;
         let bx = card.x + (card.w - total_w) / 2.0;
-        if ui.button_ex("empty_open_image", Rect::new(bx, y, bw, 36.0), "Open picture...", true) {
+        if ui.picture_button_ex("empty_open_image", Rect::new(bx, y, bw, 36.0), "Open picture...", true) {
             self.open_dialog();
         }
         if ui.button("empty_sample_image", Rect::new(bx + bw + 10.0, y, bw, 36.0), "Use sample picture") {
@@ -800,6 +800,7 @@ impl App {
                     let cx = x + 14.0 + (i % per_row) as f32 * 34.0;
                     let cy = y + 14.0 + (i / per_row) as f32 * 34.0;
                     let hit = Rect::new(cx - 14.0, cy - 14.0, 28.0, 28.0);
+                    ui.mark(&format!("strip_paint_{i}"), hit);
                     let hov = ui.hovered(hit) && vec2(cx, cy).distance(ui.input.mouse) < 14.0;
                     draw_circle(cx, cy, 14.0, col(paint.color));
                     draw_circle_lines(cx, cy, 14.0, if hov { 2.0 } else { 1.0 }, if hov { WHITE } else { Color::new(1.0, 1.0, 1.0, 0.2) });

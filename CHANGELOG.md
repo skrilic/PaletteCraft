@@ -3,6 +3,53 @@
 What changed in each version of PaletteCraft (called Painting Colour Assistant up to
 version 0.3.2). The newest version is at the top.
 
+## Unreleased
+
+- **Zoom and move the picture.** The mouse wheel zooms the picture about the pointer (up
+  to 800%), and so do *+* and *-* in the bottom right corner of the picture area; the
+  percentage between them shows the whole picture again. Drag a zoomed picture to move it.
+  A click still gives the recipe of the spot under the pointer.
+- **Compare with the original.** Hold *Hold: Original* in the top right corner of the
+  picture (or the O key or Space) to see the original picture over a study; let go to go
+  back.
+- **Colour levels on the desktop.** In the *Colour levels* view, a click on the picture now
+  shows the recipe of that colour level where the clicked spot's recipe was, as on phones;
+  the ring of the clicked spot is hidden in that view.
+- **Crop bar on the picture.** While cropping on the desktop, *Full*, *Apply crop* and
+  *Cancel* float at the bottom of the picture, where you are looking.
+- **Starts on the Painting screen**, the first time too. With no picture open, the middle
+  of the window offers *Open picture...* and *Use sample picture* (or drop a file there);
+  the first time, the desktop app also names the starter palette. In the browser, also on
+  iPhone and iPad, that *Open picture...* opens the file chooser at once.
+- **Panels scroll on short windows.** On the desktop, the left panel of the Painting screen
+  and the palette and editor columns of the Palettes screen scroll (wheel, drag, or the
+  scroll bar at their edge) when they are taller than the window, so no control is out of
+  reach; the colour library keeps at least 6 rows.
+- **Greyed-out buttons.** Buttons that cannot do anything at the moment are greyed out
+  instead of doing nothing: *Crop...* without a picture, *Undo crop* without a crop,
+  *Remove*, *Up* and *Down* without a selected paint or at the ends of the list, *Add to
+  palette* without a palette, *Fewer paints...* without a picture or with fewer than 2
+  paints, *Export PDF...* (which says why when you point at it) and the zoom buttons at
+  their limits.
+- **Tap for explanations.** A tap on a match rating or on the layer chips of a glazing
+  recipe keeps its explanation open until the next tap elsewhere, so it works on touch
+  screens too; a small *(i)* beside *Method* and *Mixing model* does the same.
+- **More room for recipes on phones.** On the *Recipes* pane, the mixing options fold
+  away behind a one-line summary (palette, method, paints per mix, mixing model) and an
+  *Options* button.
+- **HSL sliders.** The colour of a paint or of your own colour can be set with hue,
+  saturation and lightness sliders as well as red, green and blue (*RGB* / *HSL* switch
+  beside the swatch).
+- **Keyboard.** Tab and Shift+Tab move between text fields and select their text. The 1 and
+  2 keys switch to the Palettes and the Painting screen when you are not typing.
+- **Palette strip.** On the Painting screen, a click on a paint beside the palette opens it
+  for editing on the Palettes screen.
+- **Mixing chart.** Pointing at a lighter step (*with water* / *with white*) names the paint
+  and how much water or white it has; every square also shows its colour as hex.
+- **Top bar.** *Version 0.9.0 · About* under the app's name shows where the update check
+  is. A status message too long for the top bar appears at the bottom of the window
+  instead of running over the buttons.
+
 ## 0.9.0 – 12 December 2026
 
 - **Fewer paints.** Recipes seldom use every paint of the palette. *Fewer paints...* beside
