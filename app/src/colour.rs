@@ -98,3 +98,76 @@ pub fn from_hex(s: &str) -> Option<[u8; 3]> {
     let v = u32::from_str_radix(s, 16).ok()?;
     Some([(v >> 16) as u8, (v >> 8) as u8, v as u8])
 }
+
+/// sRGB (0..255) to HSL: hue in 0..360, saturation in 0..100, lightness in 0..100.
+pub fn srgb8_to_hsl(c: [u8; 3]) -> [f32; 3] {
+    let [r, g, b] = [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0];
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let l = (max + min) * 0.5;
+    let d = max - min;
+    if d < 1e-6 {
+        return [0.0, 0.0, l * 100.0];
+    }
+    let s = if l > 0.5 { d / (2.0 - max - min) } else { d / (max + min) };
+    let mut h = if (max - r).abs() < 1e-6 {
+        (g - b) / d + if g < b { 6.0 } else { 0.0 }
+    } else if (max - g).abs() < 1e-6 {
+        (b - r) / d + 2.0
+    } else {
+        (r - g) / d + 4.0
+    };
+    h *= 60.0;
+    [h, s * 100.0, l * 100.0]
+}
+
+/// HSL (hue 0..360, saturation 0..100, lightness 0..100) to sRGB (0..255).
+pub fn hsl_to_srgb8(hsl: [f32; 3]) -> [u8; 3] {
+    let h = (hsl[0].rem_euclid(360.0)) / 360.0;
+    let s = (hsl[1] / 100.0).clamp(0.0, 1.0);
+    let l = (hsl[2] / 100.0).clamp(0.0, 1.0);
+    if s < 1e-6 {
+        let v = (l * 255.0 + 0.5) as u8;
+        return [v, v, v];
+    }
+    let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
+    let p = 2.0 * l - q;
+    let hue2rgb = |mut t: f32| -> f32 {
+        if t < 0.0 {
+            t += 1.0;
+        }
+        if t > 1.0 {
+            t -= 1.0;
+        }
+        if t < 1.0 / 6.0 {
+            p + (q - p) * 6.0 * t
+        } else if t < 0.5 {
+            q
+        } else if t < 2.0 / 3.0 {
+            p + (q - p) * (2.0 / 3.0 - t) * 6.0
+        } else {
+            p
+        }
+    };
+    [
+        (hue2rgb(h + 1.0 / 3.0) * 255.0 + 0.5) as u8,
+        (hue2rgb(h) * 255.0 + 0.5) as u8,
+        (hue2rgb(h - 1.0 / 3.0) * 255.0 + 0.5) as u8,
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{hsl_to_srgb8, srgb8_to_hsl};
+
+    #[test]
+    fn hsl_round_trip() {
+        for c in [[140, 32, 52], [35, 110, 195], [240, 210, 40], [128, 128, 128], [0, 0, 0], [255, 255, 255]] {
+            let hsl = srgb8_to_hsl(c);
+            let back = hsl_to_srgb8(hsl);
+            for k in 0..3 {
+                assert!((c[k] as i32 - back[k] as i32).abs() <= 1, "c={c:?} hsl={hsl:?} back={back:?}");
+            }
+        }
+    }
+}

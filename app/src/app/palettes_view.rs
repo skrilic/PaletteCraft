@@ -1,7 +1,7 @@
 //! Palettes screen: list of palettes, the paints in one palette, the paint editor and the pigment library.
 
 use super::*;
-use crate::colour::from_hex;
+use crate::colour::{from_hex, hsl_to_srgb8, srgb8_to_hsl};
 use crate::km::Lighten;
 use crate::palette::{EXPORT_FILE_NAME, Paint};
 use super::dialog::{Confirm, name_list};
@@ -43,9 +43,24 @@ impl App {
         draw_line(c1.x + c1.w, c1.y, c1.x + c1.w, c1.y + c1.h, 1.0, BORDER);
         draw_rectangle(c3.x, c3.y, c3.w, c3.h, PANEL);
         draw_line(c3.x, c3.y, c3.x, c3.y + c3.h, 1.0, BORDER);
-        self.palette_list(ui, c1);
+        let r1 = Rect::new(c1.x, c1.y - self.palette_scroll, c1.w, c1.h + self.palette_scroll);
+        let end1 = self.palette_list(ui, r1);
+        let ch1 = end1 + 16.0 - r1.y;
+        let mut s1 = self.palette_scroll;
+        ui.scroll_px(c1, &mut s1, ch1 - c1.h);
+        ui.scrollbar_px("palette_scrollbar", Rect::new(c1.x + c1.w - 5.0, c1.y + 4.0, 3.0, c1.h - 8.0), c1.h, ch1, &mut s1);
+        self.palette_scroll = s1;
         self.paint_list(ui, c2);
-        self.paint_editor(ui, c3);
+        let r3 = Rect::new(c3.x, c3.y - self.editor_scroll, c3.w, c3.h + self.editor_scroll);
+        let end3 = self.paint_editor(ui, r3);
+        let ch3 = end3 + 16.0 - r3.y;
+        let mut s3 = self.editor_scroll;
+        let lib_r = ui.rects.get("lib_rows").copied();
+        if !lib_r.is_some_and(|lr| ui.hovered(lr)) {
+            ui.scroll_px(c3, &mut s3, ch3 - c3.h);
+        }
+        ui.scrollbar_px("editor_scrollbar", Rect::new(c3.x + c3.w - 5.0, c3.y + 4.0, 3.0, c3.h - 8.0), c3.h, ch3, &mut s3);
+        self.editor_scroll = s3;
     }
 
     /// List of palettes and the selected palette's settings; returns the y where they end.
@@ -291,21 +306,21 @@ impl App {
             self.palettes_changed();
         }
         let sel = self.edit_paint.filter(|&i| i < n);
-        if ui.button("remove_paint", Rect::new(x + b4 + 6.0, y, b4, 28.0), remove_l) {
+        if ui.button_enabled("remove_paint", Rect::new(x + b4 + 6.0, y, b4, 28.0), remove_l, sel.is_some()) {
             if let Some(i) = sel {
                 self.store.palettes[pi].paints.remove(i);
                 self.select_paint(None);
                 self.palettes_changed();
             }
         }
-        if ui.button("paint_up", Rect::new(x + 2.0 * (b4 + 6.0), y, b4, 28.0), up_l) {
+        if ui.button_enabled("paint_up", Rect::new(x + 2.0 * (b4 + 6.0), y, b4, 28.0), up_l, sel.is_some_and(|i| i > 0)) {
             if let Some(i) = sel.filter(|&i| i > 0) {
                 self.store.palettes[pi].paints.swap(i, i - 1);
                 self.select_paint(Some(i - 1));
                 self.palettes_changed();
             }
         }
-        if ui.button("paint_down", Rect::new(x + 3.0 * (b4 + 6.0), y, b4, 28.0), down_l) {
+        if ui.button_enabled("paint_down", Rect::new(x + 3.0 * (b4 + 6.0), y, b4, 28.0), down_l, sel.is_some_and(|i| i + 1 < n)) {
             if let Some(i) = sel.filter(|&i| i + 1 < n) {
                 self.store.palettes[pi].paints.swap(i, i + 1);
                 self.select_paint(Some(i + 1));
@@ -352,7 +367,8 @@ impl App {
                 draw_rectangle(cr.x, cr.y, cr.w, cr.h, col(c));
                 if cr.contains(ui.input.mouse) {
                     draw_rectangle_lines(cr.x - 1.0, cr.y - 1.0, cr.w + 2.0, cr.h + 2.0, 2.0, WHITE);
-                    tip = Some(if i == j { pal.paints[i].title() } else { format!("{} + {}", pal.paints[i].name, pal.paints[j].name) });
+                    let label = if i == j { pal.paints[i].title() } else { format!("{} + {}", pal.paints[i].name, pal.paints[j].name) };
+                    tip = Some(format!("{label}  ({})", to_hex(c)));
                 }
             }
         }
@@ -366,7 +382,17 @@ impl App {
         for i in 0..n {
             for (k, l) in tint_steps.iter().enumerate() {
                 let c = m.mix_srgb(&[(i, 1)], *l);
-                draw_rectangle(lx + k as f32 * tc + 1.0, oy + cell * (i as f32 + 1.0) + 1.0, tc - 2.0, cell - 2.0, col(c));
+                let tr = Rect::new(lx + k as f32 * tc + 1.0, oy + cell * (i as f32 + 1.0) + 1.0, tc - 2.0, cell - 2.0);
+                draw_rectangle(tr.x, tr.y, tr.w, tr.h, col(c));
+                if tr.contains(ui.input.mouse) {
+                    draw_rectangle_lines(tr.x - 1.0, tr.y - 1.0, tr.w + 2.0, tr.h + 2.0, 2.0, WHITE);
+                    let step = match l {
+                        Lighten::None => "full strength".to_string(),
+                        Lighten::Water(load) => format!("water: {} ({:.0}%)", crate::km::water_label(*load), load * 100.0),
+                        Lighten::White(parts) => format!("+ {parts} white"),
+                    };
+                    tip = Some(format!("{}  ({step})  ({})", pal.paints[i].name, to_hex(c)));
+                }
             }
         }
         let ty = oy + grid_w + 22.0;
@@ -415,7 +441,9 @@ impl App {
         y += 40.0;
         changed |= transparency_choice(ui, "paint_transparency", Rect::new(x, y, bw + 3.0, 28.0), &mut paint.transparency);
         y += 38.0;
-        let (ny, c) = colour_fields(ui, "paint", x, y, bw, &mut paint.color, &mut paint.strength, paint.transparency, &mut self.hex_edit);
+        let mut hsl = self.hsl_mode;
+        let (ny, c) = colour_fields(ui, "paint", x, y, bw, &mut paint.color, &mut paint.strength, paint.transparency, &mut self.hex_edit, &mut hsl);
+        self.hsl_mode = hsl;
         y = ny;
         changed |= c;
         if changed {
@@ -502,7 +530,9 @@ impl App {
             }
         }
         y += 34.0;
-        let (ny, _) = colour_fields(ui, "libc", x, y, bw, &mut c.color, &mut c.strength, c.transparency, &mut self.hex_edit);
+        let mut hsl = self.hsl_mode;
+        let (ny, _) = colour_fields(ui, "libc", x, y, bw, &mut c.color, &mut c.strength, c.transparency, &mut self.hex_edit, &mut hsl);
+        self.hsl_mode = hsl;
         y = ny;
         if c != before {
             self.lib_last_brand = c.brand.trim().to_string();
@@ -514,13 +544,10 @@ impl App {
         // offers Cancel (take it out again) and Save instead
         let b3 = (bw - 12.0) / 3.0;
         let pi = self.edit_palette.filter(|&i| i < self.store.palettes.len());
-        if ui.button("libc_add", Rect::new(x, y, b3, 28.0), "Add to palette") {
-            match pi {
-                Some(p) => {
-                    self.lib_unsaved = None;
-                    self.add_to_palette(p, &self.store.library[li].clone());
-                }
-                None => self.say("Select a palette first"),
+        if ui.button_enabled("libc_add", Rect::new(x, y, b3, 28.0), "Add to palette", pi.is_some()) {
+            if let Some(p) = pi {
+                self.lib_unsaved = None;
+                self.add_to_palette(p, &self.store.library[li].clone());
             }
         }
         if self.lib_unsaved == Some(li) {
@@ -647,8 +674,9 @@ impl App {
         y += 34.0;
         let rows = self.library_rows();
         let row_h = 28.0;
-        // compact: the whole pane scrolls, so every row is drawn
-        let visible = if compact { rows.len().max(1) } else { ((bottom - y - 8.0) / row_h).floor().max(1.0) as usize };
+        // compact: the whole pane scrolls, so every row is drawn; on short desktop windows,
+        // keep at least 6 rows visible and let the whole right column scroll.
+        let visible = if compact { rows.len().max(1) } else { ((bottom - y - 8.0) / row_h).floor().max(6.0) as usize };
         let list = Rect::new(x, y, bw, visible as f32 * row_h);
         if !compact {
             let scrolled = ui.scroll_rows(list, row_h, 2);
@@ -935,7 +963,7 @@ fn transparency_choice(ui: &mut Ui, id: &str, r: Rect, t: &mut Transparency) -> 
     }
 }
 
-/// Swatch, hex field, R/G/B sliders and tinting strength of a paint or library colour; ids
+/// Swatch, hex field, R/G/B or H/S/L sliders and tinting strength of a paint or library colour; ids
 /// start with `id`. Returns the y below them and whether anything changed.
 #[allow(clippy::too_many_arguments)]
 fn colour_fields(
@@ -948,6 +976,7 @@ fn colour_fields(
     strength: &mut f32,
     transparency: Transparency,
     hex_edit: &mut String,
+    hsl_mode: &mut bool,
 ) -> (f32, bool) {
     let mut changed = false;
     swatch(Rect::new(x, y, 60.0, 60.0), *color);
@@ -959,20 +988,44 @@ fn colour_fields(
             changed = true;
         }
     }
-    ui.text("masstone, full strength", x + 72.0, y + 52.0, 12.0, MUTED);
-    y += 70.0;
-    let mut rgb = color.map(|v| v as i32);
-    for (k, name) in ["R", "G", "B"].iter().enumerate() {
-        ui.text(name, x, y + 16.0, 14.0, MUTED);
-        ui.slider_int(&format!("{id}_rgb_{k}"), Rect::new(x + 14.0, y, bw - 54.0, 22.0), &mut rgb[k], 0, 255);
-        ui.text(&rgb[k].to_string(), x + bw - 30.0, y + 16.0, 13.0, TEXT);
-        y += 26.0;
+    let masstone = if bw < 320.0 { "masstone" } else { "masstone, full strength" };
+    ui.text(masstone, x + 72.0, y + 52.0, 12.0, MUTED);
+    if let Some(m) = ui.segmented(&format!("{id}_colour_mode"), Rect::new(x + bw - 86.0, y + 36.0, 89.0, 22.0), &["RGB", "HSL"], usize::from(*hsl_mode)) {
+        *hsl_mode = m == 1;
     }
-    let new_rgb = rgb.map(|v| v as u8);
-    if new_rgb != *color {
-        *color = new_rgb;
-        *hex_edit = to_hex(new_rgb);
-        changed = true;
+    y += 70.0;
+    if *hsl_mode {
+        let cur = srgb8_to_hsl(*color);
+        let old_i = [cur[0].round() as i32, cur[1].round() as i32, cur[2].round() as i32];
+        let mut hsl_i = old_i;
+        let specs = [("H", 0, 360, "°"), ("S", 0, 100, "%"), ("L", 0, 100, "%")];
+        for (k, (name, lo, hi, unit)) in specs.iter().enumerate() {
+            ui.text(name, x, y + 16.0, 14.0, MUTED);
+            ui.slider_int(&format!("{id}_hsl_{k}"), Rect::new(x + 14.0, y, bw - 62.0, 22.0), &mut hsl_i[k], *lo, *hi);
+            let txt = format!("{}{}", hsl_i[k], unit);
+            ui.text(&txt, x + bw - ui.measure(&txt, 13.0), y + 16.0, 13.0, TEXT);
+            y += 26.0;
+        }
+        if hsl_i != old_i {
+            let new_rgb = hsl_to_srgb8([hsl_i[0] as f32, hsl_i[1] as f32, hsl_i[2] as f32]);
+            *color = new_rgb;
+            *hex_edit = to_hex(new_rgb);
+            changed = true;
+        }
+    } else {
+        let mut rgb = color.map(|v| v as i32);
+        for (k, name) in ["R", "G", "B"].iter().enumerate() {
+            ui.text(name, x, y + 16.0, 14.0, MUTED);
+            ui.slider_int(&format!("{id}_rgb_{k}"), Rect::new(x + 14.0, y, bw - 54.0, 22.0), &mut rgb[k], 0, 255);
+            ui.text(&rgb[k].to_string(), x + bw - 30.0, y + 16.0, 13.0, TEXT);
+            y += 26.0;
+        }
+        let new_rgb = rgb.map(|v| v as u8);
+        if new_rgb != *color {
+            *color = new_rgb;
+            *hex_edit = to_hex(new_rgb);
+            changed = true;
+        }
     }
     ui.text("Tinting strength", x, y + 16.0, 14.0, MUTED);
     let s = format!("{:.1}", strength);

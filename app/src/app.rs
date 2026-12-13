@@ -180,6 +180,7 @@ pub struct App {
     /// Draw the contour lines over the other views too.
     pub contours_on_top: bool,
     texture: Option<Texture2D>,
+    orig_tex: Option<Texture2D>,
     tex_dirty: bool,
     pub display_rgba: Vec<u8>,
     crop_tex: Option<Texture2D>,
@@ -229,6 +230,23 @@ pub struct App {
     pub pane_palettes: usize,
     /// Compact layout: how far the current pane is scrolled (px).
     pane_scroll: f32,
+    /// Desktop panel scroll offsets (px).
+    left_scroll: f32,
+    palette_scroll: f32,
+    editor_scroll: f32,
+    /// Compact layout: whether the mixing options above recipes are expanded.
+    recipes_options_open: bool,
+    /// Canvas zoom (1.0 = fit to view) and pan offset in normalized image units.
+    zoom: f32,
+    pan: Vec2,
+    /// Temporarily showing the original picture for Before/After comparison.
+    peek_original: bool,
+    /// `--view` screenshot mode: suppress canvas corner HUD controls.
+    pub clean_canvas: bool,
+    /// Colour editor sliders: false = RGB, true = HSL.
+    hsl_mode: bool,
+    /// First time the app started (no saved palettes yet).
+    first_start: bool,
     /// Asks GitHub whether a newer version is out (when the "About" dialog opens).
     pub update: crate::update::UpdateCheck,
     /// The "About" dialog is shown (opened from the app's name in the top bar).
@@ -241,7 +259,7 @@ impl App {
             store,
             persist,
             dirty: false,
-            screen: if first_start { Screen::Palettes } else { Screen::Painting },
+            screen: Screen::Painting,
             medium: Medium::Watercolor,
             palette_idx: None,
             edit_palette: None,
@@ -269,6 +287,7 @@ impl App {
             contour_detail: 5,
             contours_on_top: false,
             texture: None,
+            orig_tex: None,
             tex_dirty: true,
             display_rgba: Vec::new(),
             crop_tex: None,
@@ -310,6 +329,16 @@ impl App {
             pane_painting: 0,
             pane_palettes: 0,
             pane_scroll: 0.0,
+            left_scroll: 0.0,
+            palette_scroll: 0.0,
+            editor_scroll: 0.0,
+            recipes_options_open: false,
+            zoom: 1.0,
+            pan: Vec2::ZERO,
+            peek_original: false,
+            clean_canvas: false,
+            hsl_mode: false,
+            first_start,
             update: crate::update::UpdateCheck::new(),
             about_open: false,
         };
@@ -528,6 +557,7 @@ impl App {
         self.img = Some(LoadedImage { name, original: img, crop: None, work, analysis });
         self.cropping = false;
         self.crop_tex = None;
+        self.orig_tex = None;
         self.image_changed();
     }
 
@@ -543,6 +573,7 @@ impl App {
         self.crop_drag = None;
         self.crop_tex = None;
         self.texture = None;
+        self.orig_tex = None;
         self.display_rgba.clear();
         self.image_changed();
         self.say(format!("Closed \"{name}\""));
@@ -558,6 +589,8 @@ impl App {
         self.recipes.clear();
         self.recipe_scroll = 0;
         self.recipe_cursor = None;
+        self.zoom = 1.0;
+        self.pan = Vec2::ZERO;
     }
 
     fn apply_crop(&mut self) {
@@ -576,6 +609,7 @@ impl App {
         img.work = imgproc::fit_working(&imgproc::crop(&img.original, (x, y, cw, ch)));
         img.analysis = imgproc::analyse(&img.work);
         self.cropping = false;
+        self.orig_tex = None;
         self.image_changed();
         self.say(format!("Cropped to {cw} x {ch} pixels"));
     }
@@ -586,6 +620,7 @@ impl App {
         img.work = imgproc::fit_working(&img.original);
         img.analysis = imgproc::analyse(&img.work);
         self.cropping = false;
+        self.orig_tex = None;
         self.image_changed();
     }
 
@@ -960,6 +995,12 @@ impl App {
         self.update_derived();
         let about_was_open = self.about_open;
         let dialog_was_open = self.dialog.is_some();
+        if ui.focus.is_none() && !ui.has_popup() && !about_was_open && !dialog_was_open {
+            if let Some(k) = ui.input.screen_key.take() {
+                self.screen = if k == 0 { Screen::Palettes } else { Screen::Painting };
+                self.pane_scroll = 0.0;
+            }
+        }
         ui.set_covered(about_was_open || dialog_was_open);
         // Content scrolled up under the bars is covered by them and must not react.
         ui.set_clip_top(Self::content_top());
@@ -971,8 +1012,8 @@ impl App {
         if Self::compact() {
             self.pane_bar(ui);
         }
-        self.top_bar(ui);
-        if Self::compact() {
+        let show_toast = self.top_bar(ui);
+        if Self::compact() || show_toast {
             self.toast(ui);
         }
         ui.set_covered(false);
@@ -986,7 +1027,8 @@ impl App {
         }
     }
 
-    fn top_bar(&mut self, ui: &mut Ui) {
+    /// Top bar; returns true if the status message did not fit here and should be shown as a toast.
+    fn top_bar(&mut self, ui: &mut Ui) -> bool {
         let w = screen_width();
         draw_rectangle(0.0, 0.0, w, TOP_BAR, PANEL);
         draw_line(0.0, TOP_BAR, w, TOP_BAR, 1.0, BORDER);
@@ -994,7 +1036,8 @@ impl App {
         // "About" dialog, which checks for a newer version.
         let about = Rect::new(8.0, 6.0, if Self::compact() { 40.0 } else { LEFT_W - 16.0 }, TOP_BAR - 12.0);
         ui.mark("about", about);
-        if ui.hovered(about) {
+        let about_hov = ui.hovered(about);
+        if about_hov {
             ui::rrect(about, 5.0, ui::PANEL2);
         }
         if ui.clicked(about) {
@@ -1005,6 +1048,7 @@ impl App {
         for (i, c) in [[200u8, 50, 60], [240, 170, 40], [40, 90, 170]].iter().enumerate() {
             draw_circle(22.0 + i as f32 * 9.0, 26.0 + if i == 1 { -5.0 } else { 2.0 }, 7.0, col(*c));
         }
+        let can_export = self.img.is_some() && self.current_palette().is_some();
         if Self::compact() {
             // no title; screens and "PDF" share the width
             let export = Rect::new(w - 72.0, 10.0, 62.0, 32.0);
@@ -1018,13 +1062,18 @@ impl App {
                 self.screen = Screen::Painting;
                 self.pane_scroll = 0.0;
             }
-            if ui.button("export_pdf", export, "PDF") {
+            if ui.button_enabled("export_pdf", export, "PDF", can_export) {
                 self.export_pdf();
             }
-            return;
+            return false;
         }
         ui.text("PaletteCraft", 50.0, 25.0, 16.0, TEXT);
-        ui.text(&format!("Version {}", crate::update::VERSION), 50.0, 41.0, 12.0, MUTED);
+        let ver_label = if about_hov {
+            format!("v{}  ·  About & updates", crate::update::VERSION)
+        } else {
+            format!("Version {}  ·  About", crate::update::VERSION)
+        };
+        ui.text_fit(&ver_label, 50.0, 41.0, 12.0, if about_hov { TEXT } else { MUTED }, about.w - 46.0);
         let tabs = Rect::new(LEFT_W + 20.0, 10.0, 260.0, 32.0);
         if ui.button_ex("tab_palettes", Rect::new(tabs.x, tabs.y, 125.0, tabs.h), "1  Palettes", self.screen == Screen::Palettes) {
             self.screen = Screen::Palettes;
@@ -1033,17 +1082,29 @@ impl App {
             self.screen = Screen::Painting;
         }
         let export = Rect::new(w - 150.0, 10.0, 134.0, 32.0);
-        if ui.button("export_pdf", export, "Export PDF...") {
+        if ui.button_enabled("export_pdf", export, "Export PDF...", can_export) {
             self.export_pdf();
+        }
+        if !can_export {
+            ui.tooltip("export_pdf_tip", export, || {
+                vec![("Open a picture and choose a palette to export a PDF brochure".to_string(), TEXT)]
+            });
         }
         let support = Rect::new(export.x - 160.0, 10.0, 150.0, 32.0);
         if ui.support_button("support", support, "Support on Ko-fi") {
             self.open_support();
         }
-        if get_time() < self.status_until {
-            let sw = ui.measure(&self.status, 15.0);
-            ui.text(&self.status, (support.x - sw - 16.0).max(tabs.x + 280.0), 32.0, 15.0, ui::ACCENT);
+        if get_time() < self.status_until && !self.status.is_empty() {
+            let status_x = tabs.x + 276.0;
+            let avail = support.x - status_x - 16.0;
+            if avail >= 180.0 {
+                let sw = ui.measure(&self.status, 15.0);
+                ui.text_fit(&self.status, (support.x - sw - 16.0).max(status_x), 32.0, 15.0, ui::ACCENT, avail);
+                return false;
+            }
+            return true;
         }
+        false
     }
 
     /// "Support on Ko-fi": opens the author's Ko-fi page in the browser.
@@ -1190,9 +1251,9 @@ fn recipe_lines(ui: &Ui, m: &Mixer, rc: &Recipe, w: f32, max_lines: usize) -> Ve
 }
 
 /// Recipe for a narrow card: the paints and parts broken over up to `max_lines` lines where
-/// they do not fit, then how much to lighten and how well it matches. Returns the lines used.
+/// they do not fit, then how much to lighten and how well it matches. Returns `(lines, match_tapped)`.
 #[allow(clippy::too_many_arguments)]
-fn recipe_text_wrapped(ui: &mut Ui, id: &str, m: &Mixer, rc: &Recipe, x: f32, y: f32, w: f32, max_lines: usize) -> usize {
+fn recipe_text_wrapped(ui: &mut Ui, id: &str, m: &Mixer, rc: &Recipe, x: f32, y: f32, w: f32, max_lines: usize) -> (usize, bool) {
     let lines = recipe_lines(ui, m, rc, w, max_lines);
     for (k, l) in lines.iter().enumerate() {
         ui.text_fit(l, x, y + 17.0 * k as f32, 15.0, TEXT, w);
@@ -1208,8 +1269,8 @@ fn recipe_text_wrapped(ui: &mut Ui, id: &str, m: &Mixer, rc: &Recipe, x: f32, y:
     ui.text_fit(&lighten, x, ly, 13.0, MUTED, w - mw - 10.0);
     ui.text(&ml, x + w - mw, ly, 12.0, match_colour(rc.de));
     let de = rc.de;
-    ui.tooltip(id, Rect::new(x + w - mw - 3.0, ly - 13.0, mw + 6.0, 17.0), || match_tip(de));
-    lines.len() + 1
+    let tapped = ui.tooltip_tappable(id, Rect::new(x + w - mw - 3.0, ly - 13.0, mw + 6.0, 17.0), || match_tip(de));
+    (lines.len() + 1, tapped)
 }
 
 /// Whether `recipe_text` shows `rc` whole in width `w`; if not, use `recipe_text_wrapped`.
@@ -1219,13 +1280,13 @@ fn recipe_fits(ui: &Ui, m: &Mixer, rc: &Recipe, w: f32) -> bool {
 }
 
 /// Recipe in two lines: paints and parts, then how much to lighten and how well it matches.
-/// `id` names the match label, which explains itself on hover.
-fn recipe_text(ui: &mut Ui, id: &str, m: &Mixer, rc: &Recipe, x: f32, y: f32, w: f32) {
+/// `id` names the match label, which explains itself on hover or tap. Returns whether the match label was tapped.
+fn recipe_text(ui: &mut Ui, id: &str, m: &Mixer, rc: &Recipe, x: f32, y: f32, w: f32) -> bool {
     ui.text_fit(&m.describe_parts(rc), x, y, 15.0, TEXT, w);
     let ml = format!("{}  (dE {:.1})", match_label(rc.de), rc.de);
     let mw = ui.measure(&ml, 12.0);
     ui.text_fit(&m.describe_lighten(rc), x, y + 17.0, 13.0, MUTED, w - mw - 10.0);
     ui.text(&ml, x + w - mw, y + 17.0, 12.0, match_colour(rc.de));
     let de = rc.de;
-    ui.tooltip(id, Rect::new(x + w - mw - 3.0, y + 4.0, mw + 6.0, 17.0), || match_tip(de));
+    ui.tooltip_tappable(id, Rect::new(x + w - mw - 3.0, y + 4.0, mw + 6.0, 17.0), || match_tip(de))
 }

@@ -175,6 +175,7 @@ async fn run(args: Args) {
             Some(v) => {
                 app.view = v;
                 app.overlay.kind = Overlay::None;
+                app.clean_canvas = true;
             }
             None => app.pick_at(vec2(0.3, 0.86)),
         }

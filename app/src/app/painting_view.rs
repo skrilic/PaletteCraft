@@ -14,7 +14,14 @@ impl App {
         let canvas = Rect::new(LEFT_W, TOP_BAR, (w - LEFT_W - RIGHT_W).max(100.0), h - TOP_BAR - BOTTOM_STRIP);
         self.canvas(ui, canvas);
         self.bottom_strip(ui, Rect::new(canvas.x, canvas.y + canvas.h, canvas.w, BOTTOM_STRIP));
-        self.left_panel(ui, Rect::new(0.0, TOP_BAR, LEFT_W, h - TOP_BAR));
+        let left_area = Rect::new(0.0, TOP_BAR, LEFT_W, h - TOP_BAR);
+        let r = Rect::new(0.0, left_area.y - self.left_scroll, LEFT_W, left_area.h + self.left_scroll);
+        let end = self.left_panel(ui, r);
+        let content_h = end + 16.0 - r.y;
+        let mut scroll = self.left_scroll;
+        ui.scroll_px(left_area, &mut scroll, content_h - left_area.h);
+        ui.scrollbar_px("left_scrollbar", Rect::new(LEFT_W - 5.0, left_area.y + 4.0, 3.0, left_area.h - 8.0), left_area.h, content_h, &mut scroll);
+        self.left_scroll = scroll;
         self.right_panel(ui, Rect::new(w - RIGHT_W, TOP_BAR, RIGHT_W, h - TOP_BAR));
     }
 
@@ -47,6 +54,19 @@ impl App {
         let bw = area.w - 20.0;
         let y = area.y + 8.0;
         let row_h = 32.0;
+        // a phone held sideways has no height to spare: the recipe is under "Recipes" then
+        let card_h = if self.cropping || area.h < 480.0 { 0.0 } else { PICKED_CARD_H };
+        let canvas_y = area.y + row_h + 16.0;
+        let canvas = Rect::new(area.x, canvas_y, area.w, (area.y + area.h - canvas_y - BOTTOM_STRIP - card_h).max(80.0));
+        self.canvas(ui, canvas);
+        self.bottom_strip(ui, Rect::new(area.x, canvas.y + canvas.h, area.w, BOTTOM_STRIP));
+        if card_h > 0.0 {
+            let cy = canvas.y + canvas.h + BOTTOM_STRIP;
+            draw_rectangle(area.x, cy, area.w, area.y + area.h - cy, PANEL);
+            draw_line(area.x, cy, area.x + area.w, cy, 1.0, BORDER);
+            self.picked_section(ui, x + 6.0, cy + 22.0, bw - 12.0);
+        }
+        // Drawn after canvas so zoomed images are clipped cleanly by the top bar.
         draw_rectangle(area.x, area.y, area.w, row_h + 16.0, PANEL);
         if self.cropping {
             let names: Vec<String> = CROP_ASPECTS.iter().map(|a| format!("Shape: {}", a.0)).collect();
@@ -83,21 +103,9 @@ impl App {
                 self.set_image("Sample landscape".into(), imgproc::sample_landscape(1200, 800));
             }
             let cr = Rect::new(sx + rest * 0.55 + 3.0, y, rest * 0.45 - 3.0, row_h);
-            if ui.button("crop_start", cr, "Crop...") && self.img.is_some() {
+            if ui.button_enabled("crop_start", cr, "Crop...", self.img.is_some()) {
                 self.start_crop();
             }
-        }
-        // a phone held sideways has no height to spare: the recipe is under "Recipes" then
-        let card_h = if self.cropping || area.h < 480.0 { 0.0 } else { PICKED_CARD_H };
-        let canvas_y = area.y + row_h + 16.0;
-        let canvas = Rect::new(area.x, canvas_y, area.w, (area.y + area.h - canvas_y - BOTTOM_STRIP - card_h).max(80.0));
-        self.canvas(ui, canvas);
-        self.bottom_strip(ui, Rect::new(area.x, canvas.y + canvas.h, area.w, BOTTOM_STRIP));
-        if card_h > 0.0 {
-            let cy = canvas.y + canvas.h + BOTTOM_STRIP;
-            draw_rectangle(area.x, cy, area.w, area.y + area.h - cy, PANEL);
-            draw_line(area.x, cy, area.x + area.w, cy, 1.0, BORDER);
-            self.picked_section(ui, x + 6.0, cy + 22.0, bw - 12.0);
         }
     }
 
@@ -164,11 +172,11 @@ impl App {
             ui.text("Drag on the picture to frame it", x, y + 6.0, 13.0, MUTED);
             y += 16.0;
         } else {
-            if ui.button("crop_start", Rect::new(x, y, half, 30.0), "Crop...") && self.img.is_some() {
+            if ui.button_enabled("crop_start", Rect::new(x, y, half, 30.0), "Crop...", self.img.is_some()) {
                 self.start_crop();
             }
             let cropped = self.img.as_ref().is_some_and(|i| i.crop.is_some());
-            if ui.button("crop_reset", Rect::new(x + half + 6.0, y, half, 30.0), "Undo crop") && cropped {
+            if ui.button_enabled("crop_reset", Rect::new(x + half + 6.0, y, half, 30.0), "Undo crop", cropped) {
                 self.reset_crop();
             }
             y += 36.0;
@@ -325,8 +333,7 @@ impl App {
         draw_rectangle(area.x, area.y, area.w, area.h, Color::new(0.08, 0.085, 0.095, 1.0));
         ui.mark("canvas", area);
         let Some(img) = &self.img else {
-            let hint = if Self::compact() { "Open a picture or use the sample" } else { "Open a picture or use the sample to start" };
-            ui.text_centered(hint, area, 18.0, MUTED);
+            self.empty_canvas(ui, area);
             return;
         };
         if self.cropping {
@@ -337,7 +344,13 @@ impl App {
             if let Some(t) = &self.crop_tex {
                 draw_texture_ex(t, ir.x, ir.y, WHITE, DrawTextureParams { dest_size: Some(vec2(ir.w, ir.h)), ..Default::default() });
             }
-            self.crop_interact(ui, ir, ow, oh);
+            // Floating crop toolbar at the bottom of the canvas (only block drag when pointer is on the bar).
+            let bar_w = (area.w - 24.0).min(296.0);
+            let bar = Rect::new((area.x + (area.w - bar_w) / 2.0).round(), area.y + area.h - 48.0, bar_w, 38.0);
+            let on_bar = bar.contains(ui.input.mouse);
+            if !on_bar {
+                self.crop_interact(ui, ir, ow, oh);
+            }
             if let Some(s) = self.crop_sel {
                 let sr = Rect::new(ir.x + s.x * ir.w, ir.y + s.y * ir.h, s.w * ir.w, s.h * ir.h);
                 let shade = Color::new(0.0, 0.0, 0.0, 0.6);
@@ -360,13 +373,102 @@ impl App {
                 rrect(Rect::new(sr.x + 8.0, sr.y + 8.0, lw + 14.0, 22.0), 4.0, Color::new(0.0, 0.0, 0.0, 0.7));
                 ui.text(&label, sr.x + 15.0, sr.y + 24.0, 14.0, TEXT);
             }
+            if !self.clean_canvas && !Self::compact() {
+                draw_rectangle(bar.x + 2.0, bar.y + 3.0, bar.w, bar.h, Color::new(0.0, 0.0, 0.0, 0.35));
+                rrect(bar, 8.0, PANEL);
+                rrect_lines(bar, 8.0, BORDER);
+                let fw = 64.0;
+                let bw2 = (bar.w - fw - 24.0) / 2.0;
+                let by = bar.y + 5.0;
+                if ui.button("canvas_crop_full", Rect::new(bar.x + 6.0, by, fw, 28.0), "Full") {
+                    self.crop_sel = Some(Rect::new(0.0, 0.0, 1.0, 1.0));
+                    self.fit_crop_aspect();
+                }
+                if ui.button_ex("canvas_crop_apply", Rect::new(bar.x + 12.0 + fw, by, bw2, 28.0), "Apply crop", true) {
+                    self.apply_crop();
+                }
+                if ui.button("canvas_crop_cancel", Rect::new(bar.x + 18.0 + fw + bw2, by, bw2, 28.0), "Cancel") {
+                    self.cropping = false;
+                }
+            }
             return;
         }
         let (iw, ih) = (img.work.width() as f32, img.work.height() as f32);
-        let ir = Self::fit_rect(area, iw, ih);
+        let base_ir = Self::fit_rect(area, iw, ih);
+        let orig_work = if self.peek_original && self.orig_tex.is_none() { Some(imgproc::rgba(&img.work)) } else { None };
+        if let Some(rgba) = orig_work {
+            let t = Texture2D::from_rgba8(iw as u16, ih as u16, &rgba);
+            t.set_filter(FilterMode::Linear);
+            self.orig_tex = Some(t);
+        }
+
+        // HUD pills in canvas corners (drawn after image, hit-tested first so clicks don't pick spots).
+        let show_hud = !self.clean_canvas;
+        let show_peek = show_hud && self.view != View::Original;
+        let peek_w = if Self::compact() { 76.0 } else { 128.0 };
+        let peek_r = Rect::new(area.x + area.w - peek_w - 10.0, area.y + 10.0, peek_w, 28.0);
+        let zoom_bar = Rect::new(area.x + area.w - 122.0, area.y + area.h - 38.0, 112.0, 28.0);
+        let on_hud = (show_peek && peek_r.contains(ui.input.mouse)) || (show_hud && zoom_bar.contains(ui.input.mouse));
+
+        if !on_hud && ui.hovered(area) && ui.input.wheel != 0.0 {
+            let old_zoom = self.zoom;
+            let factor = if ui.input.wheel > 0.0 { 1.18 } else { 1.0 / 1.18 };
+            let new_zoom = (old_zoom * factor).clamp(1.0, 8.0);
+            if (new_zoom - old_zoom).abs() > 1e-4 {
+                let ow = base_ir.w * old_zoom;
+                let oh = base_ir.h * old_zoom;
+                let ox = area.x + area.w / 2.0 - ow * (0.5 + self.pan.x);
+                let oy = area.y + area.h / 2.0 - oh * (0.5 + self.pan.y);
+                let fx = (ui.input.mouse.x - ox) / ow;
+                let fy = (ui.input.mouse.y - oy) / oh;
+                self.zoom = new_zoom;
+                if new_zoom <= 1.001 {
+                    self.zoom = 1.0;
+                    self.pan = Vec2::ZERO;
+                } else {
+                    let nw = base_ir.w * new_zoom;
+                    let nh = base_ir.h * new_zoom;
+                    self.pan.x = (area.x + area.w / 2.0 - ui.input.mouse.x) / nw + fx - 0.5;
+                    self.pan.y = (area.y + area.h / 2.0 - ui.input.mouse.y) / nh + fy - 0.5;
+                }
+            }
+        }
+        if !on_hud && self.zoom > 1.0 && ui.dragging_in(area) {
+            self.pan.x -= ui.mouse_delta.x / (base_ir.w * self.zoom);
+            self.pan.y -= ui.mouse_delta.y / (base_ir.h * self.zoom);
+        }
+        if self.zoom <= 1.001 {
+            self.zoom = 1.0;
+            self.pan = Vec2::ZERO;
+        } else {
+            let zw = base_ir.w * self.zoom;
+            let zh = base_ir.h * self.zoom;
+            let max_px = ((zw - (area.w - 16.0)).max(0.0)) / (2.0 * zw);
+            let max_py = ((zh - (area.h - 16.0)).max(0.0)) / (2.0 * zh);
+            self.pan.x = self.pan.x.clamp(-max_px, max_px);
+            self.pan.y = self.pan.y.clamp(-max_py, max_py);
+        }
+        let ir = if self.zoom <= 1.0 {
+            base_ir
+        } else {
+            let zw = base_ir.w * self.zoom;
+            let zh = base_ir.h * self.zoom;
+            Rect::new((area.x + area.w / 2.0 - zw * (0.5 + self.pan.x)).round(), (area.y + area.h / 2.0 - zh * (0.5 + self.pan.y)).round(), zw.round(), zh.round())
+        };
         self.canvas_rect = ir;
         ui.mark("canvas_image", ir);
-        if let Some(t) = &self.texture {
+
+        let key_peek = ui.focus.is_none()
+            && !ui.has_popup()
+            && !self.about_open
+            && self.dialog.is_none()
+            && (is_key_down(KeyCode::O) || is_key_down(KeyCode::Space));
+        let btn_peek = show_peek && ui.hovered(peek_r) && (ui.input.down || ui.input.pressed);
+        let peeking = key_peek || btn_peek;
+        self.peek_original = peeking;
+
+        let tex = if peeking { self.orig_tex.as_ref().or(self.texture.as_ref()) } else { self.texture.as_ref() };
+        if let Some(t) = tex {
             draw_texture_ex(t, ir.x, ir.y, WHITE, DrawTextureParams { dest_size: Some(vec2(ir.w, ir.h)), ..Default::default() });
         }
         let font = ui.font.clone();
@@ -377,12 +479,22 @@ impl App {
         if self.overlay_segments > 0 {
             ui.hud("overlay");
         }
-        if let Some(p) = &self.picked {
-            let c = vec2(ir.x + p.pos.x * ir.w, ir.y + p.pos.y * ir.h);
-            draw_circle_lines(c.x, c.y, 9.0, 2.5, BLACK);
-            draw_circle_lines(c.x, c.y, 7.0, 2.0, WHITE);
+        if !peeking && self.view != View::Colours {
+            if let Some(p) = &self.picked {
+                let c = vec2(ir.x + p.pos.x * ir.w, ir.y + p.pos.y * ir.h);
+                if area.contains(c) {
+                    draw_circle_lines(c.x, c.y, 9.0, 2.5, BLACK);
+                    draw_circle_lines(c.x, c.y, 7.0, 2.0, WHITE);
+                }
+            }
         }
-        if ui.clicked(ir) {
+        let hit_ir = Rect::new(
+            ir.x.max(area.x),
+            ir.y.max(area.y),
+            (ir.x + ir.w).min(area.x + area.w) - ir.x.max(area.x),
+            (ir.y + ir.h).min(area.y + area.h) - ir.y.max(area.y),
+        );
+        if !on_hud && hit_ir.w > 0.0 && hit_ir.h > 0.0 && ui.clicked(hit_ir) {
             let n = (ui.input.mouse - ir.point()) / ir.size();
             let px = ((n.x * iw) as u32).min(iw as u32 - 1);
             let py = ((n.y * ih) as u32).min(ih as u32 - 1);
@@ -396,6 +508,71 @@ impl App {
             } else {
                 self.pick_at(n);
             }
+        }
+        if show_peek {
+            ui.mark("original_peek", peek_r);
+            rrect(peek_r, 6.0, if peeking { ACCENT_DIM } else { Color::new(0.11, 0.115, 0.13, 0.88) });
+            rrect_lines(peek_r, 6.0, if peeking { ACCENT } else { BORDER });
+            let pl = if Self::compact() { "Original" } else { "Hold: Original (O)" };
+            ui.text_centered(pl, peek_r, 12.0, if peeking { ACCENT } else { TEXT });
+        }
+        if show_hud {
+            rrect(zoom_bar, 6.0, Color::new(0.11, 0.115, 0.13, 0.88));
+            rrect_lines(zoom_bar, 6.0, BORDER);
+            let zm = Rect::new(zoom_bar.x + 2.0, zoom_bar.y + 2.0, 26.0, 24.0);
+            let zr = Rect::new(zoom_bar.x + 28.0, zoom_bar.y + 2.0, 56.0, 24.0);
+            let zp = Rect::new(zoom_bar.x + 84.0, zoom_bar.y + 2.0, 26.0, 24.0);
+            if ui.button_enabled("zoom_out", zm, "-", self.zoom > 1.0) {
+                self.zoom = (self.zoom / 1.25).max(1.0);
+                if self.zoom <= 1.001 {
+                    self.zoom = 1.0;
+                    self.pan = Vec2::ZERO;
+                }
+            }
+            let pct = format!("{:.0}%", self.zoom * 100.0);
+            if ui.button_ex("zoom_reset", zr, &pct, self.zoom > 1.0) {
+                self.zoom = 1.0;
+                self.pan = Vec2::ZERO;
+            }
+            if ui.button_enabled("zoom_in", zp, "+", self.zoom < 8.0) {
+                self.zoom = (self.zoom * 1.25).min(8.0);
+            }
+        }
+    }
+
+    fn empty_canvas(&mut self, ui: &mut Ui, area: Rect) {
+        let compact = Self::compact();
+        let cw = (area.w - 32.0).min(460.0);
+        let ch = if self.first_start && !compact { 206.0 } else { 174.0 };
+        let card = Rect::new((area.x + (area.w - cw) / 2.0).round(), (area.y + (area.h - ch) / 2.0).round(), cw, ch);
+        rrect(card, 10.0, PANEL);
+        rrect_lines(card, 10.0, BORDER);
+        let mut y = card.y + 38.0;
+        let title = "No picture open";
+        ui.text(title, card.x + (card.w - ui.measure(title, 18.0)) / 2.0, y, 18.0, TEXT);
+        y += 26.0;
+        let sub = if compact {
+            "Open a photo or try the sample picture."
+        } else {
+            "Open a picture, drop a file here, or try the sample landscape."
+        };
+        let sub_w = ui.measure(sub, 14.0).min(card.w - 32.0);
+        ui.text_fit(sub, card.x + (card.w - sub_w) / 2.0, y, 14.0, MUTED, card.w - 32.0);
+        y += 32.0;
+        let bw = ((card.w - 48.0 - 10.0) / 2.0).min(190.0);
+        let total_w = bw * 2.0 + 10.0;
+        let bx = card.x + (card.w - total_w) / 2.0;
+        if ui.button_ex("empty_open_image", Rect::new(bx, y, bw, 36.0), "Open picture...", true) {
+            self.open_dialog();
+        }
+        if ui.button("empty_sample_image", Rect::new(bx + bw + 10.0, y, bw, 36.0), "Use sample picture") {
+            self.set_image("Sample landscape".into(), imgproc::sample_landscape(1200, 800));
+        }
+        if self.first_start && !compact {
+            let pal = self.current_palette().map(|p| p.name.as_str()).unwrap_or("Watercolor 1");
+            let note = format!("Starter palette \"{pal}\" is ready — edit palettes in 1 Palettes.");
+            let nw = ui.measure(&note, 13.0).min(card.w - 32.0);
+            ui.text_fit(&note, card.x + (card.w - nw) / 2.0, y + 62.0, 13.0, ACCENT, card.w - 32.0);
         }
     }
 
@@ -551,154 +728,192 @@ impl App {
         let x = r.x + 16.0;
         let bw = r.w - 32.0;
         let mut y = r.y + 22.0;
-        ui.header("PAINTS FOR THIS PAINTING", x, y);
-        y += 10.0;
-        let labels: Vec<&str> = Medium::ALL.iter().map(|m| m.label()).collect();
-        let cur = Medium::ALL.iter().position(|m| *m == self.medium).unwrap_or(0);
-        if let Some(i) = ui.segmented("medium", Rect::new(x, y, bw + 3.0, 30.0), &labels, cur) {
-            self.select_medium(Medium::ALL[i]);
-        }
-        y += 38.0;
-        let options: Vec<usize> = (0..self.store.palettes.len()).filter(|&i| self.store.palettes[i].medium == self.medium).collect();
-        let names: Vec<String> = options.iter().map(|&i| self.store.palettes[i].name.clone()).collect();
-        let label = self
-            .current_palette()
-            .map(|p| p.name.clone())
-            .unwrap_or_else(|| format!("No {} palette yet", self.medium.label().to_lowercase()));
-        if let Some(k) = ui.dropdown("palette_select", Rect::new(x, y, bw - 96.0, 30.0), &label, &names) {
-            self.palette_idx = Some(options[k]);
-            self.mix_dirty = true;
-        }
-        let edit_label = if options.is_empty() { "Create" } else { "Edit" };
-        if ui.button("edit_palettes", Rect::new(x + bw - 90.0, y, 90.0, 30.0), edit_label) {
-            self.screen = Screen::Palettes;
-            if options.is_empty() {
-                self.new_palette(self.medium);
-            } else {
-                self.edit_palette = self.palette_idx;
-                self.select_paint(None);
-            }
-            // compact layout: straight to the palette's paints
-            self.pane_palettes = 1;
-            self.pane_scroll = 0.0;
-        }
-        ui.hud("palette");
-        y += 40.0;
-        // palette strip, with "Fewer paints..." at the end of its first row
+        let compact = Self::compact();
         let mut tip = None;
-        if self.current_palette().is_some() {
-            let fr = Rect::new(x + bw - 112.0, y, 112.0, 28.0);
-            if ui.button("fewer_paints", fr, "Fewer paints...") {
-                self.start_fewer();
+        let show_options = !compact || self.recipes_options_open;
+        if compact {
+            let pal_name = self.current_palette().map(|p| p.name.as_str()).unwrap_or("No palette");
+            let summary = format!("{}  ·  {} ({})  ·  {}", pal_name, self.method.label(), self.max_paints, self.mix_model.label());
+            let btn_w = 88.0;
+            ui.text_fit(&summary, x, y + 3.0, 14.0, TEXT, bw - btn_w - 8.0);
+            let btn_label = if self.recipes_options_open { "Hide ^" } else { "Options v" };
+            if ui.button_ex("compact_mix_options", Rect::new(x + bw - btn_w, y - 14.0, btn_w, 28.0), btn_label, self.recipes_options_open) {
+                self.recipes_options_open = !self.recipes_options_open;
             }
-            ui.tooltip("fewer_paints_tip", fr, || {
-                vec![
-                    ("Fewer paints for this picture".to_string(), TEXT),
-                    ("Finds the fewest paints of this palette whose recipes for the".to_string(), MUTED),
-                    ("picture's colour levels match as well as with all of them,".to_string(), MUTED),
-                    ("and makes a palette of them for this picture.".to_string(), MUTED),
-                ]
-            });
+            y += 28.0;
         }
-        if let Some(p) = self.current_palette() {
-            let n = p.paints.len();
-            let per_row = ((bw - 112.0 - 8.0 + 4.0) / 34.0).floor().max(1.0) as usize;
-            for (i, paint) in p.paints.iter().enumerate() {
-                let cx = x + 14.0 + (i % per_row) as f32 * 34.0;
-                let cy = y + 14.0 + (i / per_row) as f32 * 34.0;
-                draw_circle(cx, cy, 14.0, col(paint.color));
-                draw_circle_lines(cx, cy, 14.0, 1.0, Color::new(1.0, 1.0, 1.0, 0.2));
-                transparency_mark(cx, cy, paint.transparency);
-                if vec2(cx, cy).distance(ui.input.mouse) < 14.0 {
-                    tip = Some((format!("{}  ({})", paint.title(), paint.transparency.label()), cx, cy));
+        if show_options {
+            ui.header("PAINTS FOR THIS PAINTING", x, y);
+            y += 10.0;
+            let labels: Vec<&str> = Medium::ALL.iter().map(|m| m.label()).collect();
+            let cur = Medium::ALL.iter().position(|m| *m == self.medium).unwrap_or(0);
+            if let Some(i) = ui.segmented("medium", Rect::new(x, y, bw + 3.0, 30.0), &labels, cur) {
+                self.select_medium(Medium::ALL[i]);
+            }
+            y += 38.0;
+            let options: Vec<usize> = (0..self.store.palettes.len()).filter(|&i| self.store.palettes[i].medium == self.medium).collect();
+            let names: Vec<String> = options.iter().map(|&i| self.store.palettes[i].name.clone()).collect();
+            let label = self
+                .current_palette()
+                .map(|p| p.name.clone())
+                .unwrap_or_else(|| format!("No {} palette yet", self.medium.label().to_lowercase()));
+            if let Some(k) = ui.dropdown("palette_select", Rect::new(x, y, bw - 96.0, 30.0), &label, &names) {
+                self.palette_idx = Some(options[k]);
+                self.mix_dirty = true;
+            }
+            let edit_label = if options.is_empty() { "Create" } else { "Edit" };
+            if ui.button("edit_palettes", Rect::new(x + bw - 90.0, y, 90.0, 30.0), edit_label) {
+                self.screen = Screen::Palettes;
+                if options.is_empty() {
+                    self.new_palette(self.medium);
+                } else {
+                    self.edit_palette = self.palette_idx;
+                    self.select_paint(None);
+                }
+                // compact layout: straight to the palette's paints
+                self.pane_palettes = 1;
+                self.pane_scroll = 0.0;
+            }
+            ui.hud("palette");
+            y += 40.0;
+            // palette strip, with "Fewer paints..." at the end of its first row
+            if self.current_palette().is_some() {
+                let fr = Rect::new(x + bw - 112.0, y, 112.0, 28.0);
+                let can_fewer = self.img.is_some() && self.current_palette().is_some_and(|p| p.paints.len() >= 2);
+                if ui.button_enabled("fewer_paints", fr, "Fewer paints...", can_fewer) {
+                    self.start_fewer();
+                }
+                ui.tooltip("fewer_paints_tip", fr, || {
+                    vec![
+                        ("Fewer paints for this picture".to_string(), TEXT),
+                        ("Finds the fewest paints of this palette whose recipes for the".to_string(), MUTED),
+                        ("picture's colour levels match as well as with all of them,".to_string(), MUTED),
+                        ("and makes a palette of them for this picture.".to_string(), MUTED),
+                    ]
+                });
+            }
+            let mut edit_swatch = None;
+            if let Some(p) = self.current_palette() {
+                let n = p.paints.len();
+                let per_row = ((bw - 112.0 - 8.0 + 4.0) / 34.0).floor().max(1.0) as usize;
+                for (i, paint) in p.paints.iter().enumerate() {
+                    let cx = x + 14.0 + (i % per_row) as f32 * 34.0;
+                    let cy = y + 14.0 + (i / per_row) as f32 * 34.0;
+                    let hit = Rect::new(cx - 14.0, cy - 14.0, 28.0, 28.0);
+                    let hov = ui.hovered(hit) && vec2(cx, cy).distance(ui.input.mouse) < 14.0;
+                    draw_circle(cx, cy, 14.0, col(paint.color));
+                    draw_circle_lines(cx, cy, 14.0, if hov { 2.0 } else { 1.0 }, if hov { WHITE } else { Color::new(1.0, 1.0, 1.0, 0.2) });
+                    transparency_mark(cx, cy, paint.transparency);
+                    if hov {
+                        tip = Some((format!("{}  ({})  ·  click to edit", paint.title(), paint.transparency.label()), cx, cy));
+                    }
+                    if ui.clicked(hit) && vec2(cx, cy).distance(ui.input.mouse) < 14.0 {
+                        edit_swatch = Some(i);
+                    }
+                }
+                if n == 0 {
+                    ui.text("This palette has no paints yet", x, y + 18.0, 14.0, MUTED);
+                }
+                y += 34.0 * n.div_ceil(per_row).max(1) as f32 + 6.0;
+            } else {
+                ui.text("Create a palette for this kind of paint first.", x, y + 14.0, 14.0, MUTED);
+                y += 34.0;
+            }
+            if let Some(i) = edit_swatch {
+                self.screen = Screen::Palettes;
+                self.edit_palette = self.palette_idx;
+                self.select_paint(Some(i));
+                self.pane_palettes = 1;
+                self.pane_scroll = 0.0;
+            }
+            // method: mix on the palette, or glaze (transparent layers)
+            ui.text("Method", x, y + 18.0, 14.0, TEXT);
+            let labels: Vec<&str> = Method::ALL.iter().map(|m| m.label()).collect();
+            let cur = Method::ALL.iter().position(|m| *m == self.method).unwrap_or(0);
+            let seg = Rect::new(x + 104.0, y, 160.0_f32.min(bw - 104.0), 26.0);
+            if let Some(i) = ui.segmented("method", seg, &labels, cur) {
+                if Method::ALL[i] != self.method {
+                    self.method = Method::ALL[i];
+                    self.mix_dirty = true;
                 }
             }
-            if n == 0 {
-                ui.text("This palette has no paints yet", x, y + 18.0, 14.0, MUTED);
+            ui.hud("method");
+            let no_trans = self.method == Method::Glaze && self.mixer.as_ref().is_some_and(|m| !m.can_glaze());
+            if no_trans {
+                let hint_x = seg.x + seg.w + 10.0;
+                ui.text_fit("no transparent paints", hint_x, y + 18.0, 12.0, WARN, x + bw - hint_x);
             }
-            y += 34.0 * n.div_ceil(per_row).max(1) as f32 + 6.0;
-        } else {
-            ui.text("Create a palette for this kind of paint first.", x, y + 14.0, 14.0, MUTED);
-            y += 34.0;
-        }
-        // method: mix on the palette, or glaze (transparent layers)
-        ui.text("Method", x, y + 18.0, 14.0, TEXT);
-        let labels: Vec<&str> = Method::ALL.iter().map(|m| m.label()).collect();
-        let cur = Method::ALL.iter().position(|m| *m == self.method).unwrap_or(0);
-        let seg = Rect::new(x + 104.0, y, 160.0_f32.min(bw - 104.0), 26.0);
-        if let Some(i) = ui.segmented("method", seg, &labels, cur) {
-            if Method::ALL[i] != self.method {
-                self.method = Method::ALL[i];
+            let water = self.medium.uses_water();
+            let method_lines = move || {
+                let mut lines = vec![
+                    ("How each colour is reached".to_string(), TEXT),
+                    ("Mix: the paints are mixed together on the palette.".to_string(), MUTED),
+                    ("Glaze: transparent layers, each painted once the one below is dry.".to_string(), MUTED),
+                ];
+                if water {
+                    lines.push(("A first wash of one paint on the paper, then up to two glazes".to_string(), MUTED));
+                    lines.push(("of transparent or half-transparent paints thinned with water.".to_string(), MUTED));
+                } else {
+                    lines.push(("An opaque first layer (one paint with white, or the white ground),".to_string(), MUTED));
+                    lines.push(("then up to two thin glazes of transparent or half-transparent".to_string(), MUTED));
+                    lines.push(("paints thinned with glazing medium.".to_string(), MUTED));
+                }
+                lines.push(("Recipes name the layers from the first one up; \"Layers\" sets how many.".to_string(), MUTED));
+                lines
+            };
+            ui.tooltip("method_tip", Rect::new(x, y, seg.x + seg.w - x, 26.0), method_lines);
+            if !no_trans && x + bw - (seg.x + seg.w) >= 28.0 {
+                ui.info_button("method_info", x + bw - 12.0, y + 13.0, method_lines);
+            }
+            y += 36.0;
+            // mixing options; on a narrow panel the checkbox goes on its own line
+            let count_label = if self.method == Method::Glaze { "Layers" } else { "Paints per mix" };
+            ui.text(count_label, x, y + 18.0, 14.0, TEXT);
+            if let Some(i) = ui.segmented("max_paints", Rect::new(x + 104.0, y, 117.0, 26.0), &["1", "2", "3"], self.max_paints as usize - 1) {
+                self.max_paints = i as i32 + 1;
                 self.mix_dirty = true;
             }
-        }
-        ui.hud("method");
-        if self.method == Method::Glaze && self.mixer.as_ref().is_some_and(|m| !m.can_glaze()) {
-            let hint_x = seg.x + seg.w + 10.0;
-            ui.text_fit("no transparent paints", hint_x, y + 18.0, 12.0, WARN, x + bw - hint_x);
-        }
-        let water = self.medium.uses_water();
-        ui.tooltip("method_tip", Rect::new(x, y, seg.x + seg.w - x, 26.0), || {
-            let mut lines = vec![
-                ("How each colour is reached".to_string(), TEXT),
-                ("Mix: the paints are mixed together on the palette.".to_string(), MUTED),
-                ("Glaze: transparent layers, each painted once the one below is dry.".to_string(), MUTED),
-            ];
-            if water {
-                lines.push(("A first wash of one paint on the paper, then up to two glazes".to_string(), MUTED));
-                lines.push(("of transparent or half-transparent paints thinned with water.".to_string(), MUTED));
-            } else {
-                lines.push(("An opaque first layer (one paint with white, or the white ground),".to_string(), MUTED));
-                lines.push(("then up to two thin glazes of transparent or half-transparent".to_string(), MUTED));
-                lines.push(("paints thinned with glazing medium.".to_string(), MUTED));
-            }
-            lines.push(("Recipes name the layers from the first one up; \"Layers\" sets how many.".to_string(), MUTED));
-            lines
-        });
-        y += 36.0;
-        // mixing options; on a narrow panel the checkbox goes on its own line
-        let count_label = if self.method == Method::Glaze { "Layers" } else { "Paints per mix" };
-        ui.text(count_label, x, y + 18.0, 14.0, TEXT);
-        if let Some(i) = ui.segmented("max_paints", Rect::new(x + 104.0, y, 117.0, 26.0), &["1", "2", "3"], self.max_paints as usize - 1) {
-            self.max_paints = i as i32 + 1;
-            self.mix_dirty = true;
-        }
-        // in glazing, water or white only lightens the first layer (glazes are thinned anyway)
-        let lab = match (self.method, self.medium.uses_water()) {
-            (Method::Glaze, _) => "Lighten first layer",
-            (_, true) => "Lighten with water",
-            (_, false) => "Lighten with white",
-        };
-        let narrow = bw < 380.0;
-        let lr = if narrow { Rect::new(x, y + 34.0, bw, 26.0) } else { Rect::new(x + 236.0, y, bw - 236.0, 26.0) };
-        if ui.checkbox("allow_lighten", lr, lab, &mut self.allow_lighten) {
-            self.mix_dirty = true;
-        }
-        y += if narrow { 72.0 } else { 40.0 };
-        // mixing model
-        let label_r = Rect::new(x, y, 100.0, 26.0);
-        ui.text("Mixing model", x, y + 18.0, 14.0, TEXT);
-        let labels: Vec<&str> = MixModel::ALL.iter().map(|m| m.label()).collect();
-        let cur = MixModel::ALL.iter().position(|m| *m == self.mix_model).unwrap_or(0);
-        let seg = Rect::new(x + 104.0, y, 160.0_f32.min(bw - 104.0), 26.0);
-        if let Some(i) = ui.segmented("mix_model", seg, &labels, cur) {
-            if MixModel::ALL[i] != self.mix_model {
-                self.mix_model = MixModel::ALL[i];
+            // in glazing, water or white only lightens the first layer (glazes are thinned anyway)
+            let lab = match (self.method, self.medium.uses_water()) {
+                (Method::Glaze, _) => "Lighten first layer",
+                (_, true) => "Lighten with water",
+                (_, false) => "Lighten with white",
+            };
+            let narrow = bw < 380.0;
+            let lr = if narrow { Rect::new(x, y + 34.0, bw, 26.0) } else { Rect::new(x + 236.0, y, bw - 236.0, 26.0) };
+            if ui.checkbox("allow_lighten", lr, lab, &mut self.allow_lighten) {
                 self.mix_dirty = true;
             }
+            y += if narrow { 72.0 } else { 40.0 };
+            // mixing model
+            let label_r = Rect::new(x, y, 100.0, 26.0);
+            ui.text("Mixing model", x, y + 18.0, 14.0, TEXT);
+            let labels: Vec<&str> = MixModel::ALL.iter().map(|m| m.label()).collect();
+            let cur = MixModel::ALL.iter().position(|m| *m == self.mix_model).unwrap_or(0);
+            let seg = Rect::new(x + 104.0, y, 160.0_f32.min(bw - 104.0), 26.0);
+            if let Some(i) = ui.segmented("mix_model", seg, &labels, cur) {
+                if MixModel::ALL[i] != self.mix_model {
+                    self.mix_model = MixModel::ALL[i];
+                    self.mix_dirty = true;
+                }
+            }
+            let tip_r = Rect::new(label_r.x, label_r.y, seg.x + seg.w - label_r.x, 26.0);
+            let model_lines = || {
+                vec![
+                    ("How paint mixtures are worked out (Kubelka-Munk)".to_string(), TEXT),
+                    ("Spectral: each paint's colour becomes a smooth reflectance curve".to_string(), MUTED),
+                    ("over 31 wavelengths (400-700 nm), mixed wavelength by wavelength:".to_string(), MUTED),
+                    ("closer to real paint, e.g. a red and its complementary green".to_string(), MUTED),
+                    ("neutralise to grey, and a red with a blue leans violet.".to_string(), MUTED),
+                    ("RGB: mixes only red, green and blue; faster, but cruder.".to_string(), MUTED),
+                ]
+            };
+            ui.tooltip("mix_model_tip", tip_r, model_lines);
+            if x + bw - (seg.x + seg.w) >= 28.0 {
+                ui.info_button("mix_model_info", x + bw - 12.0, y + 13.0, model_lines);
+            }
+            y += 36.0;
         }
-        let tip_r = Rect::new(label_r.x, label_r.y, seg.x + seg.w - label_r.x, 26.0);
-        ui.tooltip("mix_model_tip", tip_r, || {
-            vec![
-                ("How paint mixtures are worked out (Kubelka-Munk)".to_string(), TEXT),
-                ("Spectral: each paint's colour becomes a smooth reflectance curve".to_string(), MUTED),
-                ("over 31 wavelengths (400-700 nm), mixed wavelength by wavelength:".to_string(), MUTED),
-                ("closer to real paint, e.g. a red and its complementary green".to_string(), MUTED),
-                ("neutralise to grey, and a red with a blue leans violet.".to_string(), MUTED),
-                ("RGB: mixes only red, green and blue; faster, but cruder.".to_string(), MUTED),
-            ]
-        });
-        y += 36.0;
 
         // clicked spot
         draw_line(x, y, x + bw, y, 1.0, BORDER);
@@ -776,18 +991,22 @@ impl App {
                     let tx = sx + 62.0;
                     let info = format!("{}.   {:.0}% of the picture   value {}/{}", i + 1, c.share[i] * 100.0, value_no, nvals);
                     ui.text(&info, tx, rr.y + 17.0, 12.0, MUTED);
+                    let mut tip_tapped = false;
                     if !rc.glazes.is_empty() {
-                        layer_chips(ui, &format!("recipe_layers_{i}"), m, rc, rr.x + rr.w - 8.0, rr.y + 7.0);
+                        tip_tapped |= layer_chips(ui, &format!("recipe_layers_{i}"), m, rc, rr.x + rr.w - 8.0, rr.y + 7.0);
                     }
                     if wrap {
-                        recipe_text_wrapped(ui, &format!("recipe_match_{i}"), m, rc, tx, rr.y + 36.0, tw, 2);
+                        tip_tapped |= recipe_text_wrapped(ui, &format!("recipe_match_{i}"), m, rc, tx, rr.y + 36.0, tw, 2).1;
                     } else {
-                        recipe_text(ui, &format!("recipe_match_{i}"), m, rc, tx, rr.y + 36.0, tw);
+                        tip_tapped |= recipe_text(ui, &format!("recipe_match_{i}"), m, rc, tx, rr.y + 36.0, tw);
+                    }
+                    if tip_tapped {
+                        clicked = None;
                     }
                 }
                 None => ui.text("mixing...", sx + 62.0, rr.y + 34.0, 14.0, MUTED),
             }
-            if ui.clicked(rr) {
+            if ui.clicked(rr) && !ui.rects.get(&format!("recipe_match_{i}")).is_some_and(|mr| ui.clicked(*mr)) && !ui.rects.get(&format!("recipe_layers_{i}")).is_some_and(|lr| ui.clicked(*lr)) {
                 clicked = Some(i);
             }
         }
@@ -801,13 +1020,13 @@ impl App {
     }
 
     /// "Clicked spot" header and the recipe for it, from `y` (the header's baseline); returns
-    /// the y below it. In the compact layout's Colour levels view, a selected colour level
-    /// is shown instead, as its recipe row is in another pane.
+    /// the y below it. In the Colour levels view, a selected colour level is shown instead.
     fn picked_section(&mut self, ui: &mut Ui, x: f32, y: f32, bw: f32) -> f32 {
         let tap = if Self::compact() { "Tap" } else { "Click" };
-        if Self::compact() && self.view == View::Colours {
+        if self.view == View::Colours {
             if let (Some(i), Some(c), Some(m)) = (self.highlight, &self.colours, &self.mixer) {
                 ui.header(&format!("COLOUR LEVEL {}  ({:.0}% of the picture)", i + 1, c.share[i] * 100.0), x, y);
+                ui.hud("picked");
                 let y = y + 10.0;
                 swatch(Rect::new(x, y, 44.0, 44.0), c.srgb[i]);
                 let mut lines = 0;
@@ -817,7 +1036,11 @@ impl App {
                         if !rc.glazes.is_empty() {
                             layer_chips(ui, &format!("level_layers_{i}"), m, rc, x + bw, y - 21.0);
                         }
-                        lines = recipe_text_wrapped(ui, &format!("level_match_{i}"), m, rc, x + 100.0, y + 12.0, bw - 100.0, PICKED_LINES);
+                        if Self::compact() || !recipe_fits(ui, m, rc, bw - 104.0) {
+                            lines = recipe_text_wrapped(ui, &format!("level_match_{i}"), m, rc, x + 100.0, y + 12.0, bw - 100.0, PICKED_LINES).0;
+                        } else {
+                            recipe_text(ui, &format!("level_match_{i}"), m, rc, x + 104.0, y + 16.0, bw - 104.0);
+                        }
                     }
                     None => ui.text("mixing...", x + 104.0, y + 26.0, 14.0, MUTED),
                 }
@@ -838,7 +1061,7 @@ impl App {
                     layer_chips(ui, "picked_layers", m, rc, x + bw, y - 21.0);
                 }
                 if Self::compact() || !recipe_fits(ui, m, rc, bw - 104.0) {
-                    lines = recipe_text_wrapped(ui, "picked_match", m, rc, x + 100.0, y + 12.0, bw - 100.0, PICKED_LINES);
+                    lines = recipe_text_wrapped(ui, "picked_match", m, rc, x + 100.0, y + 12.0, bw - 100.0, PICKED_LINES).0;
                 } else {
                     recipe_text(ui, "picked_match", m, rc, x + 104.0, y + 16.0, bw - 104.0);
                 }
@@ -882,7 +1105,7 @@ fn picked_h(lines: usize) -> f32 {
 /// Glazing recipe: one small chip per layer with the colour the painting has after that
 /// layer (first layer, then each glaze), right-aligned to `right`, top at `y`. Hovering
 /// names the layers.
-fn layer_chips(ui: &mut Ui, id: &str, m: &Mixer, rc: &Recipe, right: f32, y: f32) {
+fn layer_chips(ui: &mut Ui, id: &str, m: &Mixer, rc: &Recipe, right: f32, y: f32) -> bool {
     const CHIP_W: f32 = 16.0;
     const CHIP_H: f32 = 12.0;
     const GAP: f32 = 4.0;
@@ -893,12 +1116,12 @@ fn layer_chips(ui: &mut Ui, id: &str, m: &Mixer, rc: &Recipe, right: f32, y: f32
         swatch(Rect::new(x0 + k as f32 * (CHIP_W + GAP), y, CHIP_W, CHIP_H), *c);
     }
     let (pieces, _) = m.part_pieces(rc);
-    ui.tooltip(id, Rect::new(x0 - 2.0, y - 2.0, right - x0 + 4.0, CHIP_H + 4.0), || {
+    ui.tooltip_tappable(id, Rect::new(x0 - 2.0, y - 2.0, right - x0 + 4.0, CHIP_H + 4.0), || {
         let mut lines = vec![("The colour after each layer, left to right:".to_string(), TEXT)];
         for (k, (p, c)) in pieces.iter().zip(&stages).enumerate() {
             let what = if k == 0 { format!("first layer: {p}") } else { format!("glaze {k}: {}", p.trim_start_matches("then ")) };
             lines.push((format!("{}. {what}  ({})", k + 1, to_hex(*c)), MUTED));
         }
         lines
-    });
+    })
 }

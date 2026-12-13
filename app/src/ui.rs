@@ -46,6 +46,10 @@ pub struct Input {
     pub nav: Vec<Nav>,
     pub enter: bool,
     pub escape: bool,
+    /// Tab pressed this frame: `Some(false)` = Tab, `Some(true)` = Shift+Tab.
+    pub tab: Option<bool>,
+    /// Number key 1 or 2 pressed without modifiers to switch screens.
+    pub screen_key: Option<usize>,
 }
 
 /// A key that moves the cursor of a list or the highlighted item of an open menu, or removes
@@ -201,6 +205,25 @@ impl Input {
         let ctrl = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
         let left = is_mouse_button_pressed(MouseButton::Left);
         let ctrl_click = cfg!(target_os = "macos") && ctrl && left;
+        let no_mods = !is_key_down(KeyCode::LeftControl)
+            && !is_key_down(KeyCode::RightControl)
+            && !is_key_down(KeyCode::LeftSuper)
+            && !is_key_down(KeyCode::RightSuper)
+            && !is_key_down(KeyCode::LeftAlt)
+            && !is_key_down(KeyCode::RightAlt);
+        let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
+        let tab = if no_mods && is_key_pressed(KeyCode::Tab) { Some(shift) } else { None };
+        let screen_key = if no_mods && !shift {
+            if is_key_pressed(KeyCode::Key1) {
+                Some(0)
+            } else if is_key_pressed(KeyCode::Key2) {
+                Some(1)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         Input {
             mouse: vec2(mx, my),
             down: is_mouse_button_down(MouseButton::Left),
@@ -211,6 +234,8 @@ impl Input {
             nav: keys.nav,
             enter: is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::KpEnter),
             escape: is_key_pressed(KeyCode::Escape),
+            tab,
+            screen_key,
         }
     }
 }
@@ -280,7 +305,7 @@ pub struct Ui {
     /// a list on a touch screen does not press the buttons under the finger.
     tap: bool,
     tap_from: Vec2,
-    mouse_delta: Vec2,
+    pub mouse_delta: Vec2,
     row_drag: f32,
     /// Nothing above this y reacts to the pointer (content scrolled under the top bars).
     clip_top: f32,
@@ -313,6 +338,14 @@ pub struct Ui {
     /// Self-test only: stands in for the system clipboard (Paste in a text field's menu reads
     /// it; `main` puts what is copied in it).
     pub test_clipboard: Option<String>,
+    /// Order in which text fields were drawn this frame and last frame (for Tab navigation).
+    field_order: Vec<String>,
+    prev_field_order: Vec<String>,
+    /// Text field that just received focus via Tab and should select all on this frame.
+    select_all_on_focus: Option<String>,
+    /// Tooltip ID pinned open by tapping on touch/click (dismissed on next press elsewhere).
+    pinned_tip: Option<String>,
+    prev_pinned_tip: Option<String>,
 }
 
 impl Ui {
@@ -352,6 +385,11 @@ impl Ui {
             taps: 0,
             last_tap: None,
             test_clipboard: None,
+            field_order: Vec::new(),
+            prev_field_order: Vec::new(),
+            select_all_on_focus: None,
+            pinned_tip: None,
+            prev_pinned_tip: None,
         }
     }
 
@@ -384,6 +422,8 @@ impl Ui {
         }
         self.prev_rects = std::mem::take(&mut self.rects);
         self.prev_hud = std::mem::take(&mut self.hud);
+        self.prev_field_order = std::mem::take(&mut self.field_order);
+        self.select_all_on_focus = None;
         // a text field or list not drawn last frame (another screen or pane) lets go of the keyboard
         if self.focus.as_ref().is_some_and(|f| !self.prev_rects.contains_key(f)) {
             self.focus = None;
@@ -391,12 +431,30 @@ impl Ui {
         if self.list_focus.as_ref().is_some_and(|f| !self.prev_rects.contains_key(f)) {
             self.list_focus = None;
         }
+        if let (Some(shift), Some(cur), None) = (self.input.tab, self.focus.as_deref(), &self.popup) {
+            if let Some(pos) = self.prev_field_order.iter().position(|id| id == cur) {
+                let n = self.prev_field_order.len();
+                let next_idx = if shift { (pos + n - 1) % n } else { (pos + 1) % n };
+                let next_id = self.prev_field_order[next_idx].clone();
+                self.focus = Some(next_id.clone());
+                self.select_all_on_focus = Some(next_id);
+                self.field_scroll = 0;
+                self.input.tab = None;
+                self.input.edits.clear();
+            }
+        }
         self.field_at_start = self.focus.clone();
         self.keys_to_lists = self.focus.is_none() && self.popup.is_none();
         if self.input.pressed || self.input.right {
             self.focus_visible = false;
         }
         self.tooltip = None;
+        if self.input.pressed {
+            self.prev_pinned_tip = self.pinned_tip.take();
+        } else if self.input.escape {
+            self.pinned_tip = None;
+            self.prev_pinned_tip = None;
+        }
         self.block = self.popup.as_ref().map(|p| popup_rect(p));
         // While a popup is open, a press or tap goes to the popup only.
         self.swallow = self.popup.is_some() && (self.input.pressed || self.tap);
@@ -564,6 +622,36 @@ impl Ui {
         }
     }
 
+    /// Hover + tap-to-pin help for `anchor` (useful for touchscreens on non-button labels).
+    /// Returns true when `anchor` was tapped this frame.
+    pub fn tooltip_tappable(&mut self, id: &str, anchor: Rect, lines: impl FnOnce() -> Vec<(String, Color)>) -> bool {
+        self.mark(id, anchor);
+        let tapped = self.clicked(anchor);
+        if tapped {
+            if self.prev_pinned_tip.as_deref() == Some(id) {
+                self.pinned_tip = None;
+            } else {
+                self.pinned_tip = Some(id.to_string());
+            }
+        }
+        let pinned = self.pinned_tip.as_deref() == Some(id);
+        if pinned || (self.hovered(anchor) && self.active.is_none() && self.popup.is_none()) {
+            self.tooltip = Some(Tooltip { anchor, lines: lines() });
+            self.hud(id);
+        }
+        tapped
+    }
+
+    /// Small `(i)` info circle centred at `(cx, cy)` that shows `lines` on hover or tap.
+    pub fn info_button(&mut self, id: &str, cx: f32, cy: f32, lines: impl FnOnce() -> Vec<(String, Color)>) -> bool {
+        let hit = Rect::new(cx - 12.0, cy - 12.0, 24.0, 24.0);
+        let active = self.pinned_tip.as_deref() == Some(id) || self.hovered(hit);
+        draw_circle(cx, cy, 8.0, if active { ACCENT_DIM } else { PANEL2 });
+        draw_circle_lines(cx, cy, 8.0, 1.0, if active { ACCENT } else { BORDER });
+        self.text("i", cx - self.measure("i", 12.0) / 2.0, cy + 4.0, 12.0, if active { ACCENT } else { MUTED });
+        self.tooltip_tappable(id, hit, lines)
+    }
+
     /// Text of the tooltip shown this frame, lines joined by newlines (read by the self-test).
     pub fn tooltip_text(&self) -> Option<String> {
         self.tooltip.as_ref().map(|t| t.lines.iter().map(|(s, _)| s.as_str()).collect::<Vec<_>>().join("\n"))
@@ -599,7 +687,7 @@ impl Ui {
     }
 
     /// A drag that started inside `r` and is not moving a slider or a popup.
-    fn dragging_in(&self, r: Rect) -> bool {
+    pub fn dragging_in(&self, r: Rect) -> bool {
         !self.covered
             && self.dragged
             && self.input.down
@@ -678,6 +766,48 @@ impl Ui {
         let lit = held || self.hovered(grab);
         let (tx, tw) = if lit { (track.x - 1.0, track.w + 2.0) } else { (track.x, track.w) };
         draw_rectangle(tx, top(*scroll), tw, th, if lit { TEXT } else { MUTED });
+    }
+
+    /// Scroll bar beside a pixel-scrolled panel (`view_h` shown of `content_h`).
+    pub fn scrollbar_px(&mut self, id: &str, track: Rect, view_h: f32, content_h: f32, scroll: &mut f32) {
+        let max = (content_h - view_h).max(0.0);
+        if max < 1.0 {
+            *scroll = 0.0;
+            return;
+        }
+        let grab = Rect::new(track.x - SCROLLBAR_GRAB, track.y, track.w + 2.0 * SCROLLBAR_GRAB, track.h);
+        self.mark(id, grab);
+        let th = (track.h * view_h / content_h).max(SCROLLBAR_MIN_THUMB).min(track.h);
+        let span = (track.h - th).max(1.0);
+        let top = |s: f32| track.y + span * s.clamp(0.0, max) / max;
+        if self.pressed_in(grab) {
+            self.active = Some(id.to_string());
+            self.dragged = true;
+            let (y, ty) = (self.input.mouse.y, top(*scroll));
+            self.scroll_grab = if y < ty {
+                *scroll = (*scroll - view_h * 0.85).max(0.0);
+                None
+            } else if y > ty + th {
+                *scroll = (*scroll + view_h * 0.85).min(max);
+                None
+            } else {
+                Some(y - ty)
+            };
+        }
+        let held = self.active.as_deref() == Some(id) && self.input.down;
+        if let (true, Some(g)) = (held, self.scroll_grab) {
+            let t = ((self.input.mouse.y - g - track.y) / span).clamp(0.0, 1.0);
+            *scroll = t * max;
+        }
+        *scroll = scroll.clamp(0.0, max);
+        draw_rectangle(track.x, track.y, track.w, track.h, PANEL2);
+        let lit = held || self.hovered(grab);
+        let (tx, tw) = if lit { (track.x - 1.0, track.w + 2.0) } else { (track.x, track.w) };
+        draw_rectangle(tx, top(*scroll), tw, th, if lit { TEXT } else { MUTED });
+    }
+
+    pub fn has_popup(&self) -> bool {
+        self.popup.is_some()
     }
 
     // ---------- keyboard for lists ----------
@@ -832,6 +962,10 @@ impl Ui {
         self.button_ex(id, r, label, false)
     }
 
+    pub fn button_enabled(&mut self, id: &str, r: Rect, label: &str, enabled: bool) -> bool {
+        self.button_ex_enabled(id, r, label, false, enabled)
+    }
+
     /// "Open picture" button. In the browser the file input lies over it (see
     /// `web::picture_button`); the click then goes to the browser, not to the app.
     pub fn picture_button(&mut self, id: &str, r: Rect, label: &str) -> bool {
@@ -854,9 +988,15 @@ impl Ui {
     }
 
     pub fn button_ex(&mut self, id: &str, r: Rect, label: &str, selected: bool) -> bool {
+        self.button_ex_enabled(id, r, label, selected, true)
+    }
+
+    pub fn button_ex_enabled(&mut self, id: &str, r: Rect, label: &str, selected: bool, enabled: bool) -> bool {
         self.mark(id, r);
-        let hov = self.hovered(r);
-        let bg = if selected {
+        let hov = enabled && self.hovered(r);
+        let bg = if !enabled {
+            PANEL
+        } else if selected {
             ACCENT_DIM
         } else if hov {
             PANEL3
@@ -864,10 +1004,18 @@ impl Ui {
             PANEL2
         };
         rrect(r, 5.0, bg);
-        if selected {
+        if !enabled {
+            rrect_lines(r, 5.0, Color::new(0.24, 0.25, 0.28, 1.0));
+        } else if selected {
             rrect_lines(r, 5.0, ACCENT);
         }
-        let colour = if selected { Color::new(1.0, 0.86, 0.66, 1.0) } else { TEXT };
+        let colour = if !enabled {
+            DISABLED
+        } else if selected {
+            Color::new(1.0, 0.86, 0.66, 1.0)
+        } else {
+            TEXT
+        };
         // a label too wide for a narrow button (phones) is set smaller, then cut
         let size = if self.measure(label, 15.0) <= r.w - 8.0 { 15.0 } else { 13.0 };
         if self.measure(label, size) <= r.w - 8.0 {
@@ -875,7 +1023,7 @@ impl Ui {
         } else {
             self.text_fit(label, r.x + 4.0, r.y + r.h / 2.0 + size * 0.35, size, colour, r.w - 8.0);
         }
-        self.clicked(r)
+        enabled && self.clicked(r)
     }
 
     /// Row of mutually exclusive options; returns the newly picked index.
@@ -948,6 +1096,12 @@ impl Ui {
 
     pub fn text_field(&mut self, id: &str, r: Rect, value: &mut String, placeholder: &str) -> bool {
         self.mark(id, r);
+        self.field_order.push(id.to_string());
+        if self.select_all_on_focus.as_deref() == Some(id) {
+            self.select_all_on_focus = None;
+            self.anchor = 0;
+            self.caret = value.chars().count();
+        }
         // In the browser a real (see-through) input lies over the field, so phones and
         // tablets show their keyboard; the field shows what was typed there.
         #[cfg(target_arch = "wasm32")]
