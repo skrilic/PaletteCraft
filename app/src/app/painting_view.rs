@@ -543,7 +543,30 @@ impl App {
     fn empty_canvas(&mut self, ui: &mut Ui, area: Rect) {
         let compact = Self::compact();
         let cw = (area.w - 32.0).min(460.0);
-        let ch = if self.first_start && !compact { 206.0 } else { 174.0 };
+        let tw = cw - 32.0;
+        let sub = if compact {
+            "Open a photo or try the sample picture."
+        } else {
+            "Open a picture, drop a file here, or try the sample landscape."
+        };
+        let sub_lines = ui.wrap(sub, 14.0, tw);
+        let note_lines = if self.first_start && !compact {
+            let pal = self.current_palette().map(|p| p.name.as_str()).unwrap_or("Watercolor 1");
+            ui.wrap(&format!("Starter palette \"{pal}\" is ready — edit palettes in 1\u{a0}Palettes."), 13.0, tw)
+        } else {
+            Vec::new()
+        };
+        // the two buttons side by side, or one above the other when their labels don't fit
+        let (open, sample) = ("Open picture...", "Use sample picture");
+        let side_w = ((cw - 48.0 - 10.0) / 2.0).min(190.0);
+        let stacked = ui.measure(open, 15.0).max(ui.measure(sample, 15.0)) > side_w - 8.0;
+        let mut ch = 174.0 + (sub_lines.len() - 1) as f32 * 18.0;
+        if stacked {
+            ch += 46.0;
+        }
+        if !note_lines.is_empty() {
+            ch += 32.0 + (note_lines.len() - 1) as f32 * 17.0;
+        }
         let card = Rect::new((area.x + (area.w - cw) / 2.0).round(), (area.y + (area.h - ch) / 2.0).round(), cw, ch);
         rrect(card, 10.0, PANEL);
         rrect_lines(card, 10.0, BORDER);
@@ -551,28 +574,29 @@ impl App {
         let title = "No picture open";
         ui.text(title, card.x + (card.w - ui.measure(title, 18.0)) / 2.0, y, 18.0, TEXT);
         y += 26.0;
-        let sub = if compact {
-            "Open a photo or try the sample picture."
+        for (n, l) in sub_lines.iter().enumerate() {
+            let lw = ui.measure(l, 14.0).min(tw);
+            ui.text_fit(l, card.x + (card.w - lw) / 2.0, y + n as f32 * 18.0, 14.0, MUTED, tw);
+        }
+        y += (sub_lines.len() - 1) as f32 * 18.0 + 32.0;
+        let (open_r, sample_r) = if stacked {
+            let bw = (card.w - 32.0).min(240.0);
+            let bx = card.x + (card.w - bw) / 2.0;
+            (Rect::new(bx, y, bw, 36.0), Rect::new(bx, y + 46.0, bw, 36.0))
         } else {
-            "Open a picture, drop a file here, or try the sample landscape."
+            let bx = card.x + (card.w - side_w * 2.0 - 10.0) / 2.0;
+            (Rect::new(bx, y, side_w, 36.0), Rect::new(bx + side_w + 10.0, y, side_w, 36.0))
         };
-        let sub_w = ui.measure(sub, 14.0).min(card.w - 32.0);
-        ui.text_fit(sub, card.x + (card.w - sub_w) / 2.0, y, 14.0, MUTED, card.w - 32.0);
-        y += 32.0;
-        let bw = ((card.w - 48.0 - 10.0) / 2.0).min(190.0);
-        let total_w = bw * 2.0 + 10.0;
-        let bx = card.x + (card.w - total_w) / 2.0;
-        if ui.picture_button_ex("empty_open_image", Rect::new(bx, y, bw, 36.0), "Open picture...", true) {
+        if ui.picture_button_ex("empty_open_image", open_r, open, true) {
             self.open_dialog();
         }
-        if ui.button("empty_sample_image", Rect::new(bx + bw + 10.0, y, bw, 36.0), "Use sample picture") {
+        if ui.button("empty_sample_image", sample_r, sample) {
             self.set_image("Sample landscape".into(), imgproc::sample_landscape(1200, 800));
         }
-        if self.first_start && !compact {
-            let pal = self.current_palette().map(|p| p.name.as_str()).unwrap_or("Watercolor 1");
-            let note = format!("Starter palette \"{pal}\" is ready — edit palettes in 1 Palettes.");
-            let nw = ui.measure(&note, 13.0).min(card.w - 32.0);
-            ui.text_fit(&note, card.x + (card.w - nw) / 2.0, y + 62.0, 13.0, ACCENT, card.w - 32.0);
+        y = sample_r.y;
+        for (n, l) in note_lines.iter().enumerate() {
+            let lw = ui.measure(l, 13.0).min(tw);
+            ui.text_fit(l, card.x + (card.w - lw) / 2.0, y + 62.0 + n as f32 * 17.0, 13.0, ACCENT, tw);
         }
     }
 

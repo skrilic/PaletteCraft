@@ -420,13 +420,20 @@ function _webglGet(name_, p, type) {
 var Module;
 var wasm_exports;
 
+// The scale the canvas was last sized with.
+var resize_dpr = 0;
+
 function resize(canvas, on_resize) {
     var dpr = dpi_scale();
     var displayWidth = canvas.clientWidth * dpr;
     var displayHeight = canvas.clientHeight * dpr;
 
+    // Browser zoom changes devicePixelRatio and the canvas's CSS size together, so its size
+    // in pixels can stay the same: report the new scale anyway (PaletteCraft patch).
     if (canvas.width != displayWidth ||
-        canvas.height != displayHeight) {
+        canvas.height != displayHeight ||
+        dpr != resize_dpr) {
+        resize_dpr = dpr;
         canvas.width = displayWidth;
         canvas.height = displayHeight;
         if (on_resize != undefined)

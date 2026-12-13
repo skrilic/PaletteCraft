@@ -49,6 +49,9 @@ version 0.3.2). The newest version is at the top.
 - **Top bar.** *Version 0.9.0 · About* under the app's name shows where the update check
   is. A status message too long for the top bar appears at the bottom of the window
   instead of running over the buttons.
+- **Zooming the web page.** In the web app, after the browser's zoom is changed, text
+  fields and *Open picture...* again react where they are drawn; until now that needed a
+  reload of the page.
 
 ## 0.9.0 – 12 December 2026
 

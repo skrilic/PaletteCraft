@@ -96,7 +96,11 @@ python3 -m http.server -d target/web 8080     # serve it locally
   Use it for labels whose explanation matters on touch screens (match ratings, layer chips).
   `ui.button_enabled` / `button_ex_enabled` grey a button out (no hover, no click) and list
   its id in `Ui::disabled` for the self-test; prefer that to a button that silently does
-  nothing.
+  nothing. `ui.wrap` breaks text into lines for a width (dialogs, the empty canvas card).
+  `Ui::new` caches printable ASCII and a few symbols at `FONT_SIZES` in the font's glyph
+  atlas: macroquad replaces the atlas texture when it grows, and text drawn earlier in
+  that frame then binds a deleted texture (console errors on the web). Add a new text size
+  or symbol there.
   `ui.clicked` fires on release without dragging (a tap), so drags can scroll on touch
   screens; use `ui.pressed_in` for things that are dragged (sliders, crop frame).
   Scroll with `ui.scroll_rows` (row lists) or `ui.scroll_px` (whole panes), not the wheel alone;
@@ -256,3 +260,6 @@ Local changes vs upstream 0.4.11 (keep this list current when touching `vendor/`
    `static mut` (fixes the `static_mut_refs` warning).
 4. `src/native/wasm.rs`: the `resize` export re-reads `dpi_scale()` (browser zoom or a move
    to another screen changes `devicePixelRatio`; upstream keeps the value from start-up).
+5. `js/gl.js`: `resize()` also calls `on_resize` when `dpi_scale()` changed since the canvas
+   was last sized (`resize_dpr`): browser zoom changes it and the canvas's CSS size
+   together, so its size in pixels can stay the same.

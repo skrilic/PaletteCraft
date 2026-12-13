@@ -401,7 +401,7 @@
       "step": "dialog_ok"
     },
     {
-      "detail": "Fewer paints... opens its dialog: 6 of the 9 paints mix the 10 colour levels of this picture as well as all of them:",
+      "detail": "Fewer paints... opens its dialog: Looking for the fewest paints of \"Acrylic 1\" that mix the 10 colour levels of this picture as well as all of them.",
       "passed": true,
       "step": "fewer_paints_open"
     },

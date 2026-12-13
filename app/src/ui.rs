@@ -350,8 +350,20 @@ pub struct Ui {
     prev_pinned_tip: Option<String>,
 }
 
+/// Text sizes the UI draws with (whole pixels, as macroquad rounds them down).
+const FONT_SIZES: std::ops::RangeInclusive<u16> = 7..=18;
+
 impl Ui {
     pub fn new(font: Option<Font>) -> Self {
+        // macroquad replaces its glyph atlas with a bigger texture when a new glyph does not
+        // fit, and text already drawn in that frame then points at the deleted one. Cache the
+        // usual characters now, so the atlas grows before the first frame, not during one.
+        if let Some(f) = &font {
+            let chars: Vec<char> = (' '..='~').chain(['\u{a0}', '·', '×', '—', '°', '…']).collect();
+            for size in FONT_SIZES {
+                f.populate_font_cache(&chars, size);
+            }
+        }
         Ui {
             input: Input::default(),
             font,
@@ -954,6 +966,23 @@ impl Ui {
             t.pop();
         }
         self.text(&format!("{t}..."), x, y, size, color);
+    }
+
+    /// `s` broken at spaces into lines no wider than `w` at `size` (a longer word is cut when
+    /// drawn with `text_fit`).
+    pub fn wrap(&self, s: &str, size: f32, w: f32) -> Vec<String> {
+        let mut lines = Vec::new();
+        let mut line = String::new();
+        for word in s.split(' ') {
+            let joined = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+            if !line.is_empty() && self.measure(&joined, size) > w {
+                lines.push(std::mem::replace(&mut line, word.to_string()));
+            } else {
+                line = joined;
+            }
+        }
+        lines.push(line);
+        lines
     }
 
     pub fn header(&self, s: &str, x: f32, y: f32) {

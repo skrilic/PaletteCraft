@@ -45,23 +45,6 @@ pub fn name_list(names: &[String]) -> String {
     }
 }
 
-/// `s` broken at spaces into lines no wider than `w` at `size` (a longer word is cut when
-/// drawn).
-fn wrap(ui: &Ui, s: &str, size: f32, w: f32) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut line = String::new();
-    for word in s.split(' ') {
-        let joined = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-        if !line.is_empty() && ui.measure(&joined, size) > w {
-            lines.push(std::mem::replace(&mut line, word.to_string()));
-        } else {
-            line = joined;
-        }
-    }
-    lines.push(line);
-    lines
-}
-
 impl App {
     /// Shows a notice with an OK button.
     pub(super) fn notice(&mut self, title: impl Into<String>, lines: Vec<(String, Color)>) {
@@ -90,12 +73,12 @@ impl App {
         let mut text: Vec<(String, Color, f32)> = Vec::new();
         for (k, (s, c)) in d.lines.iter().enumerate() {
             let gap = if k == 0 { 0.0 } else { 8.0 };
-            for (n, l) in wrap(ui, s, 15.0, tw).into_iter().enumerate() {
+            for (n, l) in ui.wrap(s, 15.0, tw).into_iter().enumerate() {
                 text.push((l, *c, if n == 0 { gap } else { 0.0 }));
             }
         }
         if let Some(n) = &d.note {
-            for (n, l) in wrap(ui, n, 14.0, tw).into_iter().enumerate() {
+            for (n, l) in ui.wrap(n, 14.0, tw).into_iter().enumerate() {
                 text.push((l, ui::ACCENT, if n == 0 { 8.0 } else { 0.0 }));
             }
         }
