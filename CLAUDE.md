@@ -66,6 +66,8 @@ python3 -m http.server -d target/web 8080     # serve it locally
 - `Platform::linux_wm_class` ("palettecraft") must match `StartupWMClass`
   in the `.desktop` file.
 - Linux builds need `libwayland-dev` + `pkg-config` (rfd links `libwayland-client`).
+- Every build (desktop and web) draws its text in the embedded `assets/fonts/DejaVuSans.ttf`
+  (`main.rs` `load_font`); release packages carry `LICENSE-DejaVu.txt` beside the app.
 - `main.rs` sets `windows_subsystem = "windows"` for release builds, so stdout/stderr
   are invisible there; don't rely on console output for Windows diagnostics.
 
@@ -232,8 +234,7 @@ python3 -m http.server -d target/web 8080     # serve it locally
   for the file input over the button each frame, so the tap goes straight to the browser.
   `web::frame_end` (in `Ui::end`) hides the inputs and labels not drawn this frame. `rfd` and `dirs` are desktop-only
   dependencies; code using them is `cfg`-gated. Don't use `std::time::{Instant, SystemTime}`
-  (they panic in wasm); use `miniquad::date::now()`. The web build embeds
-  `assets/fonts/DejaVuSans.ttf`. Bump `PLUGIN_VERSION` in `web.rs` together with `version`
+  (they panic in wasm); use `miniquad::date::now()`. Bump `PLUGIN_VERSION` in `web.rs` together with `version`
   in `palettecraft.js` when the import list changes.
 - `update.rs` – update check: `VERSION` (from Cargo.toml), `UpdateCheck` asks GitHub's
   latest-release API for `tag_name`, only when the user clicks the app's name (compact:

@@ -5,6 +5,9 @@ version 0.3.2). The newest version is at the top.
 
 ## Unreleased
 
+- **Same lettering everywhere.** The desktop app now always uses the DejaVu Sans font it
+  carries, as the web app does. Before, it used Arial or Segoe UI, and on Linux systems
+  without DejaVu Sans in the expected folder (Fedora, for one) a small pixel font.
 - **Fold the side panels away.** On the Painting screen the picture panel (left) and the
   paints and recipes panel (right) fold into narrow rails with the arrow beside their
   heading, so the picture gets the room; a click or tap on a rail opens the panel again.

@@ -113,24 +113,12 @@ fn window_icon() -> Option<Icon> {
     })
 }
 
-/// The web build has no system fonts to read, so it carries its own (see assets/fonts).
-#[cfg(target_arch = "wasm32")]
+/// The interface font, DejaVu Sans, carried in the app (see assets/fonts) so the text looks
+/// and measures the same everywhere: the web build has no system fonts to read, and a
+/// desktop system may not have the font asked for (macroquad then falls back to a small
+/// pixel font).
 fn load_font() -> Option<Font> {
     load_ttf_font_from_bytes(include_bytes!("../assets/fonts/DejaVuSans.ttf")).ok()
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn load_font() -> Option<Font> {
-    let candidates = [
-        "/System/Library/Fonts/Supplemental/Arial.ttf",
-        "/Library/Fonts/Arial.ttf",
-        "/System/Library/Fonts/Geneva.ttf",
-        "C:\\Windows\\Fonts\\segoeui.ttf",
-        "C:\\Windows\\Fonts\\arial.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/TTF/DejaVuSans.ttf",
-    ];
-    candidates.iter().find_map(|p| std::fs::read(p).ok().and_then(|b| load_ttf_font_from_bytes(&b).ok()))
 }
 
 fn save_screenshot(path: &str) {
