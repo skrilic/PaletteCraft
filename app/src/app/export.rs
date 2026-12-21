@@ -2,6 +2,7 @@
 //! the chosen palette and the colour mixes.
 
 use super::*;
+use super::recipe_text::match_bands;
 use crate::km::{Lighten, MATCH_CLOSE, MATCH_GOOD, Mixer};
 use crate::pdf::{A4_H, A4_W, Doc, fit, wrap};
 use std::path::{Path, PathBuf};

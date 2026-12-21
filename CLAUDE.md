@@ -75,7 +75,12 @@ python3 -m http.server -d target/web 8080     # serve it locally
   `MINIQUAD_NO_ACTIVATE=1` in background modes.
 - `app.rs` – `App` state (`Screen::{Palettes, Painting}`, `View`, crop, picked colour,
   incremental recipe search). Screens are split into `app/painting_view.rs` and
-  `app/palettes_view.rs` as `impl App` blocks. Every start opens on Painting; with no
+  `app/palettes_view.rs` as `impl App` blocks; so are `app/library.rs` (palettes, colour
+  library list, `LibGroup` / `LibRow`), `app/picture.rs` (open, close, crop),
+  `app/settings.rs` (recent list, `PictureSettings`), `app/derived.rs` (`update_derived`,
+  `pick_at`), `app/top_bar.rs` (top bar, pane bar, toast); `app/recipe_text.rs` has the
+  recipe and match-word text helpers. `app.rs` keeps the state, `App::new` and `frame`.
+  Methods one of them calls in another are `pub(super)`. Every start opens on Painting; with no
   picture `empty_canvas` draws a card (`empty_open_image`, `empty_sample_image`; the
   starter palette is named when `first_start`). Desktop panels taller than the window
   scroll with `ui.scroll_px` + `ui.scrollbar_px` (`left_scroll`, `palette_scroll`,

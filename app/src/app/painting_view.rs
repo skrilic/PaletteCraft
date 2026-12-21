@@ -1,6 +1,7 @@
 //! Painting screen: picture controls on the left, canvas in the middle, paints and recipes on the right.
 
 use super::*;
+use super::recipe_text::{recipe_fits, recipe_text, recipe_text_wrapped};
 use crate::grid::{LINE_COLOURS, draw_overlay};
 use crate::ui::{ACCENT, ACCENT_DIM, PANEL2, rrect, rrect_lines, swatch};
 
