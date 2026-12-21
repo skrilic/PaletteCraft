@@ -1603,6 +1603,14 @@ pub fn heart(cx: f32, cy: f32, s: f32, c: Color) {
     draw_triangle(vec2(cx - 2.0 * r, cy - r * 0.15), vec2(cx + 2.0 * r, cy - r * 0.15), vec2(cx, cy + s * 0.5), c);
 }
 
+/// Arrow head pointing left or right, centred on (cx, cy), `s` px high (drawn with lines:
+/// "‹" and "›" are not among the font's cached glyphs).
+pub fn chevron(cx: f32, cy: f32, s: f32, left: bool, c: Color) {
+    let d = if left { -s / 4.0 } else { s / 4.0 };
+    draw_line(cx - d, cy - s / 2.0, cx + d, cy, 2.0, c);
+    draw_line(cx + d, cy, cx - d, cy + s / 2.0, 2.0, c);
+}
+
 /// Colour swatch with a thin outline.
 pub fn swatch(r: Rect, c: [u8; 3]) {
     rrect(r, 4.0, col(c));

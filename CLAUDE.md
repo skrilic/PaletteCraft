@@ -93,6 +93,10 @@ python3 -m http.server -d target/web 8080     # serve it locally
   on the desktop a bar floats on the canvas (`canvas_crop_full`, `canvas_crop_apply`,
   `canvas_crop_cancel`). The keys 1 and 2 (`Input::screen_key`) switch screens in
   `App::frame`, only when no text field, menu or dialog has the keyboard.
+  The desktop Painting screen's side panels fold into rails (`PANEL_RAIL`; buttons
+  `left_panel_fold` / `right_panel_fold`, rails `left_panel_open` / `right_panel_open`):
+  `App::left_open` / `right_open` hold the artist's choice, `None` = open from
+  `PANELS_FOLD_W` on (`left_shown` / `right_shown`); crossing that width drops the choice.
 - `ui.rs` – own immediate-mode widgets. Every widget registers its rect under a string id;
   `selftest.rs` clicks widgets by those ids. **Renaming a widget id breaks the self-test.**
   Popup items are `"<id>#<n>"`; `ui.tooltip` is drawn last in `Ui::end` (tabs = columns).

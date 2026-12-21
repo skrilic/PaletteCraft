@@ -5,6 +5,11 @@ version 0.3.2). The newest version is at the top.
 
 ## Unreleased
 
+- **Fold the side panels away.** On the Painting screen the picture panel (left) and the
+  paints and recipes panel (right) fold into narrow rails with the arrow beside their
+  heading, so the picture gets the room; a click or tap on a rail opens the panel again.
+  On windows narrower than 1200 px (small laptops, tablets and phones held sideways) both
+  start folded.
 - **Zoom and move the picture.** The mouse wheel zooms the picture about the pointer (up
   to 800%), and so do *+* and *-* in the bottom right corner of the picture area; the
   percentage between them shows the whole picture again. Drag a zoomed picture to move it.

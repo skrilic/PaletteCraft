@@ -834,6 +834,22 @@
       "estimated": true
     },
     {
+      "name": "side panels folded below width",
+      "group": "window",
+      "value": 1200,
+      "unit": "px",
+      "note": "Painting screen, desktop layout: below it the picture and the paints-and-recipes panels start folded into rails; a fold button beside each panel's heading and a tap on a rail switch them; crossing the width goes back to the default",
+      "source": "request: fold the side panels on narrow screens, 21 December 2026",
+      "estimated": true
+    },
+    {
+      "name": "folded panel rail width",
+      "group": "window",
+      "value": 32,
+      "unit": "px",
+      "estimated": true
+    },
+    {
       "name": "compact recipes options",
       "group": "window",
       "value": "folded behind a summary line and Options v / Hide ^; folded at start",

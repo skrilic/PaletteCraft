@@ -12,18 +12,55 @@ impl App {
             return;
         }
         let (w, h) = (screen_width(), screen_height());
-        let canvas = Rect::new(LEFT_W, TOP_BAR, (w - LEFT_W - RIGHT_W).max(100.0), h - TOP_BAR - BOTTOM_STRIP);
+        // a window that crosses PANELS_FOLD_W (resized, tablet turned) starts from its default again
+        let wide = w >= PANELS_FOLD_W;
+        if self.panels_wide.replace(wide) != Some(wide) {
+            self.left_open = None;
+            self.right_open = None;
+        }
+        let (left, right) = (self.left_shown(), self.right_shown());
+        let left_w = if left { LEFT_W } else { PANEL_RAIL };
+        let right_w = if right { RIGHT_W } else { PANEL_RAIL };
+        let canvas = Rect::new(left_w, TOP_BAR, (w - left_w - right_w).max(100.0), h - TOP_BAR - BOTTOM_STRIP);
         self.canvas(ui, canvas);
         self.bottom_strip(ui, Rect::new(canvas.x, canvas.y + canvas.h, canvas.w, BOTTOM_STRIP));
-        let left_area = Rect::new(0.0, TOP_BAR, LEFT_W, h - TOP_BAR);
-        let r = Rect::new(0.0, left_area.y - self.left_scroll, LEFT_W, left_area.h + self.left_scroll);
-        let end = self.left_panel(ui, r);
-        let content_h = end + 16.0 - r.y;
-        let mut scroll = self.left_scroll;
-        ui.scroll_px(left_area, &mut scroll, content_h - left_area.h);
-        ui.scrollbar_px("left_scrollbar", Rect::new(LEFT_W - 5.0, left_area.y + 4.0, 3.0, left_area.h - 8.0), left_area.h, content_h, &mut scroll);
-        self.left_scroll = scroll;
-        self.right_panel(ui, Rect::new(w - RIGHT_W, TOP_BAR, RIGHT_W, h - TOP_BAR));
+        let side_h = h - TOP_BAR;
+        if left {
+            let left_area = Rect::new(0.0, TOP_BAR, LEFT_W, side_h);
+            let r = Rect::new(0.0, left_area.y - self.left_scroll, LEFT_W, left_area.h + self.left_scroll);
+            let end = self.left_panel(ui, r);
+            let content_h = end + 16.0 - r.y;
+            let mut scroll = self.left_scroll;
+            ui.scroll_px(left_area, &mut scroll, content_h - left_area.h);
+            ui.scrollbar_px("left_scrollbar", Rect::new(LEFT_W - 5.0, left_area.y + 4.0, 3.0, left_area.h - 8.0), left_area.h, content_h, &mut scroll);
+            self.left_scroll = scroll;
+            // beside the panel's heading, scrolled with it
+            let fold = Rect::new(LEFT_W - 38.0, r.y + 6.0, 28.0, 24.0);
+            if fold_button(ui, "left_panel_fold", fold, true, "Fold the picture panel away: more room for the picture") {
+                self.left_open = Some(false);
+            }
+        } else if panel_rail(ui, "left_panel_open", Rect::new(0.0, TOP_BAR, PANEL_RAIL, side_h), "PICTURE", true) {
+            self.left_open = Some(true);
+        }
+        if right {
+            self.right_panel(ui, Rect::new(w - RIGHT_W, TOP_BAR, RIGHT_W, side_h));
+            let fold = Rect::new(w - 38.0, TOP_BAR + 6.0, 28.0, 24.0);
+            if fold_button(ui, "right_panel_fold", fold, false, "Fold the paints and recipes away: more room for the picture") {
+                self.right_open = Some(false);
+            }
+        } else if panel_rail(ui, "right_panel_open", Rect::new(w - PANEL_RAIL, TOP_BAR, PANEL_RAIL, side_h), "PAINTS & RECIPES", false) {
+            self.right_open = Some(true);
+        }
+    }
+
+    /// Desktop layout: the picture panel is shown (else folded into a rail at the left edge).
+    pub fn left_shown(&self) -> bool {
+        self.left_open.unwrap_or(screen_width() >= PANELS_FOLD_W)
+    }
+
+    /// Desktop layout: the paints and recipes panel is shown (else folded into a rail at the right edge).
+    pub fn right_shown(&self) -> bool {
+        self.right_open.unwrap_or(screen_width() >= PANELS_FOLD_W)
     }
 
     /// Compact layout: one pane at a time, picked in the pane bar.
@@ -1150,4 +1187,32 @@ fn layer_chips(ui: &mut Ui, id: &str, m: &Mixer, rc: &Recipe, right: f32, y: f32
         }
         lines
     })
+}
+
+/// Small button with an arrow that folds a side panel away (`left`: the arrow points left).
+fn fold_button(ui: &mut Ui, id: &str, r: Rect, left: bool, tip: &str) -> bool {
+    let hit = ui.button(id, r, "");
+    ui::chevron(r.x + r.w / 2.0, r.y + r.h / 2.0, 10.0, left, if ui.hovered(r) { TEXT } else { MUTED });
+    ui.tooltip(&format!("{id}_tip"), r, || vec![(tip.to_string(), TEXT)]);
+    hit
+}
+
+/// A folded side panel: a rail along the window's edge (`left`: the left one) with an arrow
+/// and the panel's name read downwards. A click or tap anywhere on it opens the panel.
+fn panel_rail(ui: &mut Ui, id: &str, r: Rect, name: &str, left: bool) -> bool {
+    ui.mark(id, r);
+    let hov = ui.hovered(r);
+    draw_rectangle(r.x, r.y, r.w, r.h, if hov { PANEL2 } else { PANEL });
+    let edge = if left { r.x + r.w } else { r.x };
+    draw_line(edge, r.y, edge, r.y + r.h, 1.0, BORDER);
+    let c = if hov { TEXT } else { MUTED };
+    let cx = r.x + r.w / 2.0;
+    // the arrow points to where the panel opens
+    ui::chevron(cx, r.y + 20.0, 10.0, !left, c);
+    // turned a quarter clockwise, the letters' tops face right: the baseline is left of the centre
+    let params = TextParams { font: ui.font.as_ref(), font_size: 13, color: c, rotation: std::f32::consts::FRAC_PI_2, ..Default::default() };
+    draw_text_ex(name, (cx - 4.5).round(), r.y + 40.0, params);
+    let tip = format!("Show the {} panel", name.to_lowercase().replace('&', "and"));
+    ui.tooltip(&format!("{id}_tip"), Rect::new(r.x, r.y, r.w, 40.0), || vec![(tip, TEXT)]);
+    ui.clicked(r)
 }

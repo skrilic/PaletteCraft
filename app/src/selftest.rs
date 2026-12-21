@@ -2,7 +2,7 @@
 //! and checks from the app's own state that each part of the core loop works.
 
 use crate::app::dialog::Confirm;
-use crate::app::{App, LibRow, Screen, View, ZOOM_STEP, ZOOM_WHEEL};
+use crate::app::{App, LEFT_W, LibRow, PANEL_RAIL, RIGHT_W, Screen, View, ZOOM_STEP, ZOOM_WHEEL};
 use crate::grid::Overlay;
 use crate::km::{Lighten, MixModel};
 use crate::palette::{Medium, Transparency};
@@ -1291,6 +1291,37 @@ impl SelfTest {
         q.push_back(Check(Box::new(move |app, _ui, r| {
             let ok = !app.peek_original && app.picked.as_ref().map(|p| p.pos) == s4.get();
             res(r, "peek_original_released", ok, "letting go shows the study again; the clicked spot stayed".into());
+        })));
+
+        // Side panels fold into rails and open again; the picture takes the room.
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let c = ui.rects.get("canvas").copied().unwrap_or_default();
+            let ok = app.left_shown() && app.right_shown() && (c.w - (screen_width() - LEFT_W - RIGHT_W)).abs() < 0.5;
+            res(r, "panels_open_wide", ok, format!("at {:.0} px wide both side panels start open; the picture area is {:.0} px wide", screen_width(), c.w));
+        })));
+        q.push_back(Click("left_panel_fold"));
+        q.push_back(Wait(1));
+        q.push_back(Click("right_panel_fold"));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let c = ui.rects.get("canvas").copied().unwrap_or_default();
+            let ok = !app.left_shown()
+                && !app.right_shown()
+                && ui.rects.contains_key("left_panel_open")
+                && ui.rects.contains_key("right_panel_open")
+                && !ui.rects.contains_key("open_image")
+                && (c.x - PANEL_RAIL).abs() < 0.5
+                && (c.w - (screen_width() - 2.0 * PANEL_RAIL)).abs() < 0.5;
+            res(r, "panels_fold", ok, format!("both side panels folded into rails; the picture area is {:.0} px wide from x = {:.0}", c.w, c.x));
+        })));
+        q.push_back(Click("left_panel_open"));
+        q.push_back(Wait(1));
+        q.push_back(Click("right_panel_open"));
+        q.push_back(Wait(1));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let c = ui.rects.get("canvas").copied().unwrap_or_default();
+            let ok = app.left_shown() && app.right_shown() && ui.rects.contains_key("open_image") && (c.x - LEFT_W).abs() < 0.5;
+            res(r, "panels_unfold", ok, "a tap on each rail opened its panel again".into());
         })));
 
         // Tap pop-ups: a tap on a match label keeps its explanation open, a press elsewhere

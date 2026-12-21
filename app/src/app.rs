@@ -41,6 +41,11 @@ pub const COMPACT_W: f32 = 900.0;
 pub const PANE_BAR: f32 = 44.0;
 /// Compact layout: height of the clicked-spot card under the picture.
 pub const PICKED_CARD_H: f32 = 104.0;
+/// Painting screen, desktop layout: below this window width the side panels start folded
+/// (`PANEL_RAIL`), so the picture keeps its room; from it on they start open.
+pub const PANELS_FOLD_W: f32 = 1200.0;
+/// Width of a folded side panel: a rail with an arrow and the panel's name that opens it.
+pub const PANEL_RAIL: f32 = 32.0;
 /// Canvas zoom: factor per mouse wheel notch (about the pointer), per "+" / "-" press, and
 /// the largest zoom (1 = the whole picture fits the canvas).
 pub const ZOOM_WHEEL: f32 = 1.18;
@@ -220,6 +225,13 @@ pub struct App {
     pub left_scroll: f32,
     pub palette_scroll: f32,
     pub editor_scroll: f32,
+    /// Painting screen, desktop layout: the artist's choice to show (true) or fold (false)
+    /// the left (picture) and right (paints and recipes) panels; `None` follows the window
+    /// width (`PANELS_FOLD_W`). Dropped when the window crosses that width.
+    pub left_open: Option<bool>,
+    pub right_open: Option<bool>,
+    /// Whether the window was at least `PANELS_FOLD_W` wide when last drawn.
+    panels_wide: Option<bool>,
     /// Compact layout: whether the mixing options above recipes are expanded.
     recipes_options_open: bool,
     /// Canvas zoom (1.0 = fit to view, up to `ZOOM_MAX`) and pan offset in picture units
@@ -321,6 +333,9 @@ impl App {
             left_scroll: 0.0,
             palette_scroll: 0.0,
             editor_scroll: 0.0,
+            left_open: None,
+            right_open: None,
+            panels_wide: None,
             recipes_options_open: false,
             zoom: 1.0,
             pan: Vec2::ZERO,
