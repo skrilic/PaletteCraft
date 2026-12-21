@@ -3,7 +3,7 @@
 What changed in each version of PaletteCraft (called Painting Colour Assistant up to
 version 0.3.2). The newest version is at the top.
 
-## Unreleased
+## 0.10.1 – 22 December 2026
 
 - **Fewer paints: update the palette itself.** Besides *Use N paints*, which makes a new
   palette of the paints found, the *Fewer paints...* dialog now has *Update palette*: it
