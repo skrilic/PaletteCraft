@@ -183,7 +183,7 @@ one paint stack exactly like one film of the summed thickness (unit test).
 | Page 1 | original picture (cropped if a crop is applied) and the settings, including the mixing model | request |
 | Page 2 | value levels picture with the value scale and percentages, contour drawing at the same size | request |
 | Page 3 | chosen palette: paints, pigment codes, transparency, tinting strength, 1:1 mixing chart and lightening steps | request |
-| Page 4+ | colour levels picture and a recipe for every level, with the chosen paints per mix (1, 2 or 3), plus the clicked spot | request |
+| Page 4+ | colour levels picture beside the Palette mixes picture (same size, captioned "PICTURE - COLOUR LEVELS" and "MIX - PALETTE MIXES") and a recipe for every level, with the chosen paints per mix (1, 2 or 3), plus the clicked spot | request |
 | Match rating legend | after the recipe list: what dE means and the four match words with their dE ranges (same text as the app's pop-up) | request |
 | Pictures | JPEG quality 90 at the working-copy size (up to 1400 px) | estimated |
 | Text | Helvetica (built into PDF readers); letters outside its set lose their accent | estimated |

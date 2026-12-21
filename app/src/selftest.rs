@@ -396,13 +396,13 @@ impl SelfTest {
             let pages = text.matches("/Type /Page ").count();
             let images = text.matches("/Subtype /Image").count();
             let legend = ["(Match rating \\(dE\\))", "(excellent)", "(good)", "(close)", "(rough)"].iter().all(|s| text.contains(s));
-            let ok = bytes.starts_with(b"%PDF-") && text.trim_end().ends_with("%%EOF") && pages >= 4 && images == 4 && legend;
+            let ok = bytes.starts_with(b"%PDF-") && text.trim_end().ends_with("%%EOF") && pages >= 4 && images == 5 && legend && text.contains("(MIX - PALETTE MIXES)");
             res(
                 r,
                 "export_pdf",
                 ok,
                 format!(
-                    "Export PDF wrote a {} KB brochure with {pages} pages and {images} pictures (original, values, contours, colour levels){}",
+                    "Export PDF wrote a {} KB brochure with {pages} pages and {images} pictures (original, values, contours, colour levels, palette mixes){}",
                     bytes.len() / 1024,
                     if legend { ", ending with the match rating legend" } else { ", but the match rating legend is missing" }
                 ),

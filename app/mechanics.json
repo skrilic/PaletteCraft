@@ -900,7 +900,7 @@
     {
       "name": "export contents",
       "group": "export",
-      "value": "original, value levels, contours, palette, colour mixes",
+      "value": "original, value levels, contours, palette, colour mixes (colour levels beside the palette mixes picture)",
       "source": "request"
     },
     {

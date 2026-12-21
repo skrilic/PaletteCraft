@@ -7,8 +7,9 @@ version 0.3.2). The newest version is at the top.
 
 - **Palette mixes view.** A new view shows the picture's colour levels each in the colour
   its recipe mixes from the chosen palette, so you see how the picture looks painted with
-  those paints. Click a level as in *Colour levels*. *Lines on top* is now called *Contour
-  lines on top* and has a row of its own.
+  those paints. Click a level as in *Colour levels*. The PDF brochure shows it beside the
+  colour levels on its recipe page. *Lines on top* is now called *Contour lines on top*
+  and has a row of its own.
 - **Same lettering everywhere.** The desktop app now always uses the DejaVu Sans font it
   carries, as the web app does. Before, it used Arial or Segoe UI, and on Linux systems
   without DejaVu Sans in the expected folder (Fedora, for one) a small pixel font.

@@ -72,8 +72,8 @@ for every colour, made from the paints in your own palettes.
   and Shift+Tab move between text fields, and the 1 and 2 keys switch screens.
 - **Export PDF** – the *Export PDF...* button saves a reference brochure (A4) with the
   original picture, the value study with its percentages, the contour drawing, the chosen
-  palette with its mixing chart, and a recipe for every colour level using the chosen
-  number of paints per mix, followed by a legend of the match ratings. You pick the file
+  palette with its mixing chart, the colour levels beside the same picture as the palette
+  mixes them, and a recipe for every colour level using the chosen number of paints per mix, followed by a legend of the match ratings. You pick the file
   name and folder.
 
 Palettes are saved automatically to

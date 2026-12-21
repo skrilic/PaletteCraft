@@ -1,5 +1,5 @@
 //! "Export PDF": a reference brochure with the picture, value study, contours,
-//! the chosen palette and the colour mixes.
+//! the chosen palette and the colour mixes (with the picture as the palette mixes it).
 
 use super::*;
 use super::recipe_text::match_bands;
@@ -279,6 +279,8 @@ impl App {
         let value_img = p.doc.add_image(&rgba_to_rgb(&imgproc::render_levels(&values.index, &greys, None), iw, ih));
         let contour_img = p.doc.add_image(&rgba_to_rgb(&imgproc::render_contours(edges), iw, ih));
         let colour_img = p.doc.add_image(&rgba_to_rgb(&imgproc::render_levels(&colours.index, &colours.srgb, None), iw, ih));
+        // the Palette mixes view: each colour level in the colour its recipe mixes
+        let mix_img = p.doc.add_image(&rgba_to_rgb(&imgproc::render_levels(&colours.index, &self.mix_colours(), None), iw, ih));
 
         // ---- page 1: cover with the original picture ----
         p.page();
@@ -447,6 +449,7 @@ impl App {
         } else {
             format!(" White is {}.", mixer.white_name)
         };
+        let pictures = "Left, the picture in its colour levels; right, the same levels as your palette mixes them, each in the colour of its recipe.";
         if glaze {
             let (first, thin) = if water {
                 ("a wash of one paint on the paper", "water")
@@ -456,7 +459,7 @@ impl App {
             p.heading(
                 "Glazing recipes",
                 &format!(
-                    "Recipes for the {nc} colour levels of the picture, built up in layers with {up_to} from \"{}\". Each recipe names the layers from the first one up: {first}, then each glaze, one transparent or half-transparent paint thinned with {thin}, painted once the layer below is dry. The second line gives the strength of each layer. The colours are Kubelka-Munk predictions from estimated paint data, so test them on a scrap first. The match rating (dE) is explained after the list.",
+                    "Recipes for the {nc} colour levels of the picture, built up in layers with {up_to} from \"{}\". {pictures} Each recipe names the layers from the first one up: {first}, then each glaze, one transparent or half-transparent paint thinned with {thin}, painted once the layer below is dry. The second line gives the strength of each layer. The colours are Kubelka-Munk predictions from estimated paint data, so test them on a scrap first. The match rating (dE) is explained after the list.",
                     pal.name
                 ),
             );
@@ -464,12 +467,24 @@ impl App {
             p.heading(
                 "Colour mixes",
                 &format!(
-                    "Recipes for the {nc} colour levels of the picture, using {up_to} from \"{}\". Parts are by volume.{light} The mixes are Kubelka-Munk predictions from estimated paint data, so test them on a scrap first. The match rating (dE) is explained after the list.",
+                    "Recipes for the {nc} colour levels of the picture, using {up_to} from \"{}\". {pictures} Parts are by volume.{light} The mixes are Kubelka-Munk predictions from estimated paint data, so test them on a scrap first. The match rating (dE) is explained after the list.",
                     pal.name
                 ),
             );
         }
-        p.picture(colour_img, iw, ih, cw, 180.0, true);
+        // side by side, at the same size, captioned like the PICTURE and MIX columns below
+        let gap = 14.0;
+        let s = ((cw - gap) / 2.0 / iw as f32).min(200.0 / ih as f32);
+        let (w, h) = (iw as f32 * s, ih as f32 * s);
+        p.ensure(h + 30.0);
+        let x0 = MARGIN + (cw - 2.0 * w - gap) / 2.0;
+        for (k, (handle, caption)) in [(colour_img, "PICTURE - COLOUR LEVELS"), (mix_img, "MIX - PALETTE MIXES")].into_iter().enumerate() {
+            let x = x0 + k as f32 * (w + gap);
+            p.doc.image(handle, x, p.y, w, h);
+            p.doc.rect_stroke(x, p.y, w, h, RULE, 0.6);
+            p.doc.text(x, p.y + h + 12.0, 7.5, true, MUTED, caption);
+        }
+        p.y += h + 14.0;
         p.y += 16.0;
         let nv = values.lightness.len();
         let row_h = 42.0;
