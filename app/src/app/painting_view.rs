@@ -327,10 +327,14 @@ impl App {
                 y += 30.0;
             }
             Overlay::Fibonacci => {
-                if ui.button_ex("fib_flip_x", Rect::new(x, y, half, 26.0), "Mirror sideways", self.overlay.flip_x) {
+                // "Mirror" once, then the two directions: whole words fit the narrow panel
+                ui.text("Mirror", x, y + 18.0, 14.0, TEXT);
+                let bx = x + ui.measure("Mirror", 14.0) + 11.0;
+                let mw = (x + bw - bx - 6.0) / 2.0;
+                if ui.button_ex("fib_flip_x", Rect::new(bx, y, mw, 26.0), "Sideways", self.overlay.flip_x) {
                     self.overlay.flip_x = !self.overlay.flip_x;
                 }
-                if ui.button_ex("fib_flip_y", Rect::new(x + half + 6.0, y, half, 26.0), "Mirror up/down", self.overlay.flip_y) {
+                if ui.button_ex("fib_flip_y", Rect::new(bx + mw + 6.0, y, mw, 26.0), "Up/down", self.overlay.flip_y) {
                     self.overlay.flip_y = !self.overlay.flip_y;
                 }
                 y += 34.0;
@@ -907,11 +911,15 @@ impl App {
                 self.pane_palettes = 1;
                 self.pane_scroll = 0.0;
             }
+            // the method, paints per mix and mixing model rows put their choices in one column,
+            // right of the widest label
+            let label_w = ["Method", "Paints per mix", "Layers", "Mixing model"].iter().map(|s| ui.measure(s, 14.0)).fold(104.0, |a: f32, w| a.max(w + 12.0));
+            let cx = x + label_w;
             // method: mix on the palette, or glaze (transparent layers)
             ui.text("Method", x, y + 18.0, 14.0, TEXT);
             let labels: Vec<&str> = Method::ALL.iter().map(|m| m.label()).collect();
             let cur = Method::ALL.iter().position(|m| *m == self.method).unwrap_or(0);
-            let seg = Rect::new(x + 104.0, y, 160.0_f32.min(bw - 104.0), 26.0);
+            let seg = Rect::new(cx, y, 160.0_f32.min(bw - label_w), 26.0);
             if let Some(i) = ui.segmented("method", seg, &labels, cur) {
                 if Method::ALL[i] != self.method {
                     self.method = Method::ALL[i];
@@ -950,7 +958,8 @@ impl App {
             // mixing options; on a narrow panel the checkbox goes on its own line
             let count_label = if self.method == Method::Glaze { "Layers" } else { "Paints per mix" };
             ui.text(count_label, x, y + 18.0, 14.0, TEXT);
-            if let Some(i) = ui.segmented("max_paints", Rect::new(x + 104.0, y, 117.0, 26.0), &["1", "2", "3"], self.max_paints as usize - 1) {
+            let count = Rect::new(cx, y, 105.0, 26.0);
+            if let Some(i) = ui.segmented("max_paints", count, &["1", "2", "3"], self.max_paints as usize - 1) {
                 self.max_paints = i as i32 + 1;
                 self.mix_dirty = true;
             }
@@ -960,8 +969,10 @@ impl App {
                 (_, true) => "Lighten with water",
                 (_, false) => "Lighten with white",
             };
-            let narrow = bw < 380.0;
-            let lr = if narrow { Rect::new(x, y + 34.0, bw, 26.0) } else { Rect::new(x + 236.0, y, bw - 236.0, 26.0) };
+            // the checkbox beside the count when its label fits there, else on its own line
+            let lx = count.x + count.w + 14.0;
+            let narrow = lx + 24.0 + ui.measure(lab, 15.0) > x + bw;
+            let lr = if narrow { Rect::new(x, y + 34.0, bw, 26.0) } else { Rect::new(lx, y, x + bw - lx, 26.0) };
             if ui.checkbox("allow_lighten", lr, lab, &mut self.allow_lighten) {
                 self.mix_dirty = true;
             }
@@ -971,7 +982,7 @@ impl App {
             ui.text("Mixing model", x, y + 18.0, 14.0, TEXT);
             let labels: Vec<&str> = MixModel::ALL.iter().map(|m| m.label()).collect();
             let cur = MixModel::ALL.iter().position(|m| *m == self.mix_model).unwrap_or(0);
-            let seg = Rect::new(x + 104.0, y, 160.0_f32.min(bw - 104.0), 26.0);
+            let seg = Rect::new(cx, y, 160.0_f32.min(bw - label_w), 26.0);
             if let Some(i) = ui.segmented("mix_model", seg, &labels, cur) {
                 if MixModel::ALL[i] != self.mix_model {
                     self.mix_model = MixModel::ALL[i];

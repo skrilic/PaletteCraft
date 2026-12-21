@@ -3,7 +3,7 @@
 What changed in each version of PaletteCraft (called Painting Colour Assistant up to
 version 0.3.2). The newest version is at the top.
 
-## Unreleased
+## 0.10.0 – 21 December 2026
 
 - **Palette mixes view.** A new view shows the picture's colour levels each in the colour
   its recipe mixes from the chosen palette, so you see how the picture looks painted with
@@ -13,6 +13,8 @@ version 0.3.2). The newest version is at the top.
 - **Same lettering everywhere.** The desktop app now always uses the DejaVu Sans font it
   carries, as the web app does. Before, it used Arial or Segoe UI, and on Linux systems
   without DejaVu Sans in the expected folder (Fedora, for one) a small pixel font.
+  Labels that were cut short in it now fit: the Fibonacci spiral's mirror buttons read
+  *Mirror: Sideways / Up/down*, and the mixing options leave room for *Paints per mix*.
 - **Fold the side panels away.** On the Painting screen the picture panel (left) and the
   paints and recipes panel (right) fold into narrow rails with the arrow beside their
   heading, so the picture gets the room; a click or tap on a rail opens the panel again.
@@ -59,7 +61,7 @@ version 0.3.2). The newest version is at the top.
   for editing on the Palettes screen.
 - **Mixing chart.** Pointing at a lighter step (*with water* / *with white*) names the paint
   and how much water or white it has; every square also shows its colour as hex.
-- **Top bar.** *Version 0.9.0 · About* under the app's name shows where the update check
+- **Top bar.** *Version 0.10.0 · About* under the app's name shows where the update check
   is. A status message too long for the top bar appears at the bottom of the window
   instead of running over the buttons.
 - **Zooming the web page.** In the web app, after the browser's zoom is changed, text
