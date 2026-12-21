@@ -176,9 +176,11 @@ python3 -m http.server -d target/web 8080     # serve it locally
   searched again). Time-sliced in `update_derived` while `App::fewer` is set; it starts
   from `App::recipes`. `app/fewer_view.rs` starts it and words it in the modal dialog
   (`Confirm::FewerPaints`; `App::fewer_lines` rewrites the text every frame; buttons
-  `dialog_cancel`, `dialog_confirm` "Use N paints", `dialog_ok` when every paint is
-  needed); `use_fewer_paints` adds "<palette> for <picture>" (`palette::free_name`), or
-  picks a palette with just those paints, and uses it for the picture.
+  `dialog_cancel`, `dialog_update` "Update palette" ("Update" when narrow),
+  `dialog_confirm` "Use N paints", `dialog_ok` when every paint is needed);
+  `use_fewer_paints` adds "<palette> for <picture>" (`palette::free_name`), or picks a
+  palette with just those paints, and uses it for the picture; `update_fewer_paints`
+  removes the paints not needed from the palette itself (every picture using it).
 - `spectral.rs` – sRGB → smoothest reflectance curve (Burns' LHTSS, Newton, cached per
   colour), curve → linear sRGB (CIE 1931 multi-lobe fit, 6504 K black body, rows scaled
   so a white reflector is white). Unit tests round-trip the whole sRGB cube.

@@ -1,6 +1,7 @@
 //! "Fewer paints..." beside the palette on the Painting screen: finds the fewest paints of
 //! the palette whose recipes for the picture's colour levels are as good (`crate::fewer`),
-//! shows them in the dialog and makes a palette of them.
+//! shows them in the dialog and makes a palette of them, or leaves the others out of the
+//! palette itself.
 
 use super::App;
 use super::dialog::{Confirm, Dialog};
@@ -86,10 +87,15 @@ impl App {
             ),
             None => ("The recipes stay as they are.".to_string(), MUTED),
         });
+        let n = paints.len();
         lines.push(match self.fewer_target(&paints) {
-            Target::Existing(i) => (format!("The palette \"{}\" has just these paints: it will be used for this picture.", self.store.palettes[i].name), MUTED),
-            Target::New(name) => (format!("A new palette \"{name}\" with these paints will be used for this picture; \"{}\" stays as it is.", p.name), MUTED),
+            Target::Existing(i) => (
+                format!("Use {n} paints: the palette \"{}\", which has just these paints, is used for this picture; \"{}\" stays as it is.", self.store.palettes[i].name, p.name),
+                MUTED,
+            ),
+            Target::New(name) => (format!("Use {n} paints: a new palette \"{name}\" with these paints is used for this picture; \"{}\" stays as it is.", p.name), MUTED),
         });
+        lines.push((format!("Update palette: the paints not needed are removed from \"{}\" itself, for every picture that uses it.", p.name), MUTED));
         lines
     }
 
@@ -117,5 +123,20 @@ impl App {
         self.select_paint(None);
         self.mix_dirty = true;
         self.say(format!("This picture now uses \"{}\", {n} paints", self.store.palettes[i].name));
+    }
+
+    /// "Update palette": the paints not needed leave the palette itself (for every picture
+    /// that uses it), which stays the one used for this picture.
+    pub(super) fn update_fewer_paints(&mut self) {
+        let (Some(paints), Some(i)) = (self.fewer_paints(), self.palette_idx) else { return };
+        self.fewer = None;
+        let n = paints.len();
+        let gone = self.store.palettes[i].paints.len() - n;
+        self.store.palettes[i].paints = paints;
+        self.palettes_changed();
+        self.edit_palette = Some(i);
+        self.select_paint(None);
+        let gone = if gone == 1 { "1 paint".to_string() } else { format!("{gone} paints") };
+        self.say(format!("Removed {gone} not needed from \"{}\", which now has {n}", self.store.palettes[i].name));
     }
 }

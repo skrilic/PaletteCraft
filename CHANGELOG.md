@@ -3,6 +3,13 @@
 What changed in each version of PaletteCraft (called Painting Colour Assistant up to
 version 0.3.2). The newest version is at the top.
 
+## Unreleased
+
+- **Fewer paints: update the palette itself.** Besides *Use N paints*, which makes a new
+  palette of the paints found, the *Fewer paints...* dialog now has *Update palette*: it
+  removes the paints not needed from the palette you started from, so no extra palette
+  is made. The palette changes for every picture that uses it.
+
 ## 0.10.0 – 21 December 2026
 
 - **Palette mixes view.** A new view shows the picture's colour levels each in the colour

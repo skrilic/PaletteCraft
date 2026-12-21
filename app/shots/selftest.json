@@ -26,6 +26,11 @@
       "step": "mixing"
     },
     {
+      "detail": "Palette mixes shows the picture in the 10 colours the recipes mix (10 colours on screen)",
+      "passed": true,
+      "step": "view_mixes"
+    },
+    {
       "detail": "recipes are worked out with Some(Spectral) Kubelka-Munk",
       "passed": true,
       "step": "spectral_default"
@@ -101,12 +106,12 @@
       "step": "contours_on_top"
     },
     {
-      "detail": "Export PDF wrote a 209 KB brochure with 5 pages and 4 pictures (original, values, contours, colour levels), ending with the match rating legend",
+      "detail": "Export PDF wrote a 247 KB brochure with 5 pages and 5 pictures (original, values, contours, colour levels, palette mixes), ending with the match rating legend",
       "passed": true,
       "step": "export_pdf"
     },
     {
-      "detail": "Export PDF in Glaze mode: 209 KB brochure with a \"Glazing recipes\" page and the method in its settings",
+      "detail": "Export PDF in Glaze mode: 247 KB brochure with a \"Glazing recipes\" page and the method in its settings",
       "passed": true,
       "step": "export_pdf_glaze"
     },
@@ -421,6 +426,21 @@
       "step": "fewer_paints_use"
     },
     {
+      "detail": "the picture uses \"Acrylic 1\" again (wanted \"Acrylic 1\")",
+      "passed": true,
+      "step": "fewer_update_whole"
+    },
+    {
+      "detail": "the dialog offers Cancel, Update palette and Use N paints, and says what Update palette does",
+      "passed": true,
+      "step": "fewer_update_offered"
+    },
+    {
+      "detail": "\"Update palette\" left 6 of 9 paints in \"Acrylic 1\", made no new palette, and its recipes are as good",
+      "passed": true,
+      "step": "fewer_update"
+    },
+    {
       "detail": "the crop bar on the picture is there; Full framed Some(Rect { x: 0.0, y: 0.0, w: 1.0, h: 1.0 })",
       "passed": true,
       "step": "crop_bar_full"
@@ -469,6 +489,21 @@
       "detail": "letting go shows the study again; the clicked spot stayed",
       "passed": true,
       "step": "peek_original_released"
+    },
+    {
+      "detail": "at 1400 px wide both side panels start open; the picture area is 720 px wide",
+      "passed": true,
+      "step": "panels_open_wide"
+    },
+    {
+      "detail": "both side panels folded into rails; the picture area is 1336 px wide from x = 32",
+      "passed": true,
+      "step": "panels_fold"
+    },
+    {
+      "detail": "a tap on each rail opened its panel again",
+      "passed": true,
+      "step": "panels_unfold"
     },
     {
       "detail": "a tap on a recipe's match label kept its explanation open (\"Colour match: close  (dE 8.2)\") and did not select the row",

@@ -64,7 +64,8 @@ for every colour, made from the paints in your own palettes.
 - **Fewer paints** – *Fewer paints...* beside the palette finds the fewest of its paints
   whose recipes for the picture's colour levels are as good as with all of them (no level
   gets a worse match rating or a dE more than 1 higher), and makes a palette of just those
-  for the picture; the palette itself stays as it is.
+  for the picture (*Use N paints*), or removes the others from the palette itself
+  (*Update palette*).
 - **Keyboard** – the palette, paint, colour library and recipe lists and the dropdown
   menus work with the arrow keys, Page Up / Page Down, Home / End, Enter and Escape: e.g.
   type a name in the library's search field, press Down and Enter to add that colour, or

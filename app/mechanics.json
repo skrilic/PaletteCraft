@@ -442,7 +442,7 @@
     {
       "name": "fewer paints",
       "group": "mixing",
-      "value": "Fewer paints... beside the palette: unused paints go, then greedily the paint whose removal raises dE least (share-weighted) while every colour level keeps its match word and stays within the slack; white (acrylic/oil) and one recipe paint stay; Use N paints makes and uses <palette> for <picture>",
+      "value": "Fewer paints... beside the palette: unused paints go, then greedily the paint whose removal raises dE least (share-weighted) while every colour level keeps its match word and stays within the slack; white (acrylic/oil) and one recipe paint stay; Use N paints makes and uses <palette> for <picture>; Update palette removes the others from the palette itself",
       "source": "request"
     },
     {

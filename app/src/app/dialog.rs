@@ -14,7 +14,8 @@ pub enum Confirm {
     /// "Yes, delete it": delete the artist's own library colour `i`.
     DeleteLibColour(usize),
     /// "Use N paints": use the paints "Fewer paints..." found (`App::fewer`; the text
-    /// follows its search: `App::fewer_lines`).
+    /// follows its search: `App::fewer_lines`). Its "Update palette" leaves the others out
+    /// of the palette itself (`App::update_fewer_paints`).
     FewerPaints,
 }
 
@@ -22,9 +23,9 @@ pub struct Dialog {
     pub title: String,
     /// Paragraphs, wrapped to the dialog's width.
     pub lines: Vec<(String, Color)>,
-    /// Delete: Cancel, "Export first..." and "Yes, delete it". Fewer paints: Cancel and
-    /// "Use N paints" (only Cancel while looking, OK when every paint is needed). `None`:
-    /// a notice with OK.
+    /// Delete: Cancel, "Export first..." and "Yes, delete it". Fewer paints: Cancel,
+    /// "Update palette" and "Use N paints" (only Cancel while looking, OK when every paint
+    /// is needed). `None`: a notice with OK.
     pub confirm: Option<Confirm>,
     /// What "Export first..." did (shown under the text).
     pub note: Option<String>,
@@ -105,19 +106,27 @@ impl App {
         let use_label = self.fewer_use_label();
         match confirm {
             Some(Confirm::FewerPaints) => {
-                let bw = 140.0_f32.min((tw - 8.0) / 2.0);
+                // Cancel | Update palette | Use N paints; Cancel (a short word) gets less room
+                let cw = ((tw - 16.0) / 3.0).min(90.0);
+                let bw = (tw - 16.0 - cw) / 2.0;
                 let main = Rect::new(r.x + r.w - 20.0 - bw, by, bw, 34.0);
+                let update = Rect::new(main.x - 8.0 - bw, by, bw, 34.0);
                 let done = self.fewer.as_ref().is_some_and(|f| f.done);
                 let close = |app: &mut App| {
                     app.dialog = None;
                     app.fewer = None;
                 };
-                // Cancel stays where it is when the search ends and "Use N paints" comes
-                let cancel = Rect::new(main.x - 8.0 - bw, by, bw, 34.0);
+                // Cancel stays where it is when the search ends and the other two come
+                let cancel = Rect::new(update.x - 8.0 - cw, by, cw, 34.0);
                 match use_label {
                     Some(label) => {
+                        // narrow phones: the text says what "Update" does
+                        let update_label = if ui.measure("Update palette", 13.0) <= bw - 8.0 { "Update palette" } else { "Update" };
                         if ui.button("dialog_cancel", cancel, "Cancel") || ui.input.escape || outside {
                             close(self);
+                        } else if ui.button("dialog_update", update, update_label) {
+                            self.dialog = None;
+                            self.update_fewer_paints();
                         } else if ui.button_ex("dialog_confirm", main, &label, true) {
                             self.dialog = None;
                             self.confirmed(Confirm::FewerPaints);

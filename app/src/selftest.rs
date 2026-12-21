@@ -1170,10 +1170,14 @@ impl SelfTest {
         q.push_back(Click("dialog_confirm"));
         q.push_back(Wait(2));
         q.push_back(WaitUntil(Box::new(|app| app.recipes_done()), 900));
-        q.push_back(Check(Box::new(|app, _ui, r| {
+        // the whole palette and the paints kept, for "Update palette" below
+        let fewer = std::rc::Rc::new(std::cell::RefCell::new(None::<(crate::palette::Palette, Vec<crate::palette::Paint>)>));
+        let f0 = fewer.clone();
+        q.push_back(Check(Box::new(move |app, _ui, r| {
             let Some(p) = app.current_palette() else { return res(r, "fewer_paints_use", false, "no palette".into()) };
             let from = p.name.split(" for ").next().unwrap_or_default();
             let whole = app.store.palettes.iter().find(|q| q.name == from && q.medium == p.medium);
+            *f0.borrow_mut() = whole.map(|w| (w.clone(), p.paints.clone()));
             let mut ok = app.dialog.is_none() && app.fewer.is_none() && p.name == format!("{from} for Sample landscape");
             ok &= whole.is_some_and(|w| w.paints.len() > p.paints.len() && p.paints.iter().all(|x| w.paints.contains(x)));
             // acrylic and oil keep their white (it only lightens)
@@ -1187,6 +1191,50 @@ impl SelfTest {
                 }
             }
             res(r, "fewer_paints_use", ok, format!("\"Use {} paints\" made \"{}\" and uses it; its recipes are as good as with \"{from}\"", p.paints.len(), p.name));
+        })));
+        // "Update palette": back to the whole palette, look again, and leave the paints not
+        // needed out of it instead of making a new one.
+        q.push_back(Click("palette_select"));
+        q.push_back(Wait(2));
+        q.push_back(Click("palette_select#0"));
+        q.push_back(Wait(2));
+        q.push_back(WaitUntil(Box::new(|app| app.recipes_done()), 900));
+        let f1 = fewer.clone();
+        q.push_back(Check(Box::new(move |app, _ui, r| {
+            let whole = f1.borrow().as_ref().map(|(w, _)| w.name.clone()).unwrap_or_default();
+            let name = app.current_palette().map(|p| p.name.clone()).unwrap_or_default();
+            res(r, "fewer_update_whole", name == whole, format!("the picture uses \"{name}\" again (wanted \"{whole}\")"));
+        })));
+        q.push_back(Click("fewer_paints"));
+        q.push_back(Wait(1));
+        q.push_back(WaitUntil(Box::new(|app| app.fewer.as_ref().is_some_and(|f| f.done)), 1800));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let text = app.dialog.as_ref().map(|d| d.lines.iter().map(|l| l.0.as_str()).collect::<Vec<_>>().join(" ")).unwrap_or_default();
+            let ok = ["dialog_cancel", "dialog_update", "dialog_confirm"].iter().all(|id| ui.rects.contains_key(*id)) && text.contains("Update palette:");
+            res(r, "fewer_update_offered", ok, "the dialog offers Cancel, Update palette and Use N paints, and says what Update palette does".into());
+        })));
+        let palettes = std::rc::Rc::new(std::cell::Cell::new(0));
+        let n0 = palettes.clone();
+        q.push_back(Check(Box::new(move |app, _ui, _r| n0.set(app.store.palettes.len()))));
+        q.push_back(Click("dialog_update"));
+        q.push_back(Wait(2));
+        q.push_back(WaitUntil(Box::new(|app| app.recipes_done()), 900));
+        let f2 = fewer.clone();
+        q.push_back(Check(Box::new(move |app, _ui, r| {
+            let Some((whole, kept)) = f2.borrow().clone() else { return res(r, "fewer_update", false, "nothing from Use N paints".into()) };
+            let Some(p) = app.current_palette() else { return res(r, "fewer_update", false, "no palette".into()) };
+            let mut ok = app.dialog.is_none() && app.fewer.is_none() && p.name == whole.name && p.paints == kept;
+            ok &= app.store.palettes.len() == palettes.get() && app.edit_palette == app.palette_idx;
+            // the recipes are as good as with the whole palette
+            if let Some(c) = &app.colours {
+                let m = crate::km::Mixer::new(&whole, app.mix_model).with_method(app.method);
+                for (i, lab) in c.lab.iter().enumerate() {
+                    let base = m.find(*lab, app.max_paints as usize, app.allow_lighten);
+                    ok &= base.zip(app.recipes[i].as_ref()).is_some_and(|(b, rc)| crate::fewer::as_good(&b, rc));
+                }
+            }
+            res(r, "fewer_update", ok, format!("\"Update palette\" left {} of {} paints in \"{}\", made no new palette, and its recipes are as good", p.paints.len(), whole.paints.len(), p.name));
         })));
 
         // ---------- Painting screen: crop bar, zoom and pan, the original, tap pop-ups ----------
