@@ -77,10 +77,13 @@ pub enum View {
     Values,
     Colours,
     Contours,
+    /// The colour levels, each in the colour its recipe mixes from the chosen palette.
+    Mixes,
 }
 
 impl View {
-    pub const ALL: [View; 5] = [View::Original, View::Greyscale, View::Values, View::Colours, View::Contours];
+    /// In the order of the view buttons (two per row): "Palette mixes" comes under "Colour levels".
+    pub const ALL: [View; 6] = [View::Original, View::Greyscale, View::Values, View::Colours, View::Contours, View::Mixes];
     pub fn label(self) -> &'static str {
         match self {
             View::Original => "Original",
@@ -88,6 +91,7 @@ impl View {
             View::Values => "Value levels",
             View::Colours => "Colour levels",
             View::Contours => "Contours",
+            View::Mixes => "Palette mixes",
         }
     }
     pub fn id(self) -> &'static str {
@@ -97,7 +101,14 @@ impl View {
             View::Values => "view_values",
             View::Colours => "view_colours",
             View::Contours => "view_contours",
+            View::Mixes => "view_mixes",
         }
+    }
+
+    /// The picture is shown in colour levels (as found, or as the palette mixes them): a
+    /// click picks out a level, and the strip under the picture shows the levels.
+    pub fn is_levels(self) -> bool {
+        matches!(self, View::Colours | View::Mixes)
     }
 }
 
@@ -174,6 +185,8 @@ pub struct App {
     tex_dirty: bool,
     pub display_rgba: Vec<u8>,
     crop_tex: Option<Texture2D>,
+    /// The level colours the Palette mixes view was last drawn with (empty in other views).
+    shown_mixes: Vec<[u8; 3]>,
     pub highlight: Option<usize>,
     pub overlay: OverlaySettings,
     pub overlay_segments: usize,
@@ -292,6 +305,7 @@ impl App {
             tex_dirty: true,
             display_rgba: Vec::new(),
             crop_tex: None,
+            shown_mixes: Vec::new(),
             highlight: None,
             overlay: OverlaySettings {
                 kind: Overlay::None,

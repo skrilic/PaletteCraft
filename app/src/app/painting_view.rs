@@ -1,6 +1,7 @@
 //! Painting screen: picture controls on the left, canvas in the middle, paints and recipes on the right.
 
 use super::*;
+use crate::colour::srgb8_to_lab;
 use super::recipe_text::{recipe_fits, recipe_text, recipe_text_wrapped};
 use crate::grid::{LINE_COLOURS, draw_overlay};
 use crate::ui::{ACCENT, ACCENT_DIM, PANEL2, rrect, rrect_lines, swatch};
@@ -223,19 +224,32 @@ impl App {
 
         ui.header("VIEW", x, y);
         y += 10.0;
+        let has_palette = self.current_palette().is_some();
         for (i, v) in View::ALL.iter().enumerate() {
             let br = Rect::new(x + (i % 2) as f32 * (half + 6.0), y + (i / 2) as f32 * 32.0, half, 28.0);
-            if ui.button_ex(v.id(), br, v.label(), self.view == *v) {
+            let enabled = *v != View::Mixes || has_palette;
+            if ui.button_ex_enabled(v.id(), br, v.label(), self.view == *v, enabled) {
                 self.view = *v;
                 self.tex_dirty = true;
             }
-        }
-        // sixth cell: contour lines over the other views
-        let cr = Rect::new(x + half + 12.0, y + 2.0 * 32.0, half - 6.0, 28.0);
-        if ui.checkbox("contours_on_top", cr, "Lines on top", &mut self.contours_on_top) {
-            self.tex_dirty = true;
+            if *v == View::Mixes {
+                ui.tooltip("view_mixes_tip", br, || {
+                    let first = if has_palette { "The colour levels as your palette mixes them:" } else { "Choose a palette first: this view shows" };
+                    vec![
+                        (first.to_string(), TEXT),
+                        ("each level in the colour of its recipe, so you see".to_string(), MUTED),
+                        ("how the picture looks painted with these paints.".to_string(), MUTED),
+                    ]
+                });
+            }
         }
         y += 3.0 * 32.0;
+        // contour lines over the other views
+        let cr = Rect::new(x, y, bw, 28.0);
+        if ui.checkbox("contours_on_top", cr, "Contour lines on top", &mut self.contours_on_top) {
+            self.tex_dirty = true;
+        }
+        y += 32.0;
         if self.view == View::Contours || self.contours_on_top {
             y += 14.0;
             ui.text("Contour detail", x, y + 4.0, 15.0, TEXT);
@@ -258,7 +272,7 @@ impl App {
         y += 10.0;
         if ui.slider_int("value_levels", Rect::new(x - 6.0, y, bw + 12.0, 24.0), &mut self.value_levels, 2, 10) {
             self.values = None;
-            if self.view == View::Colours || self.view == View::Original {
+            if self.view.is_levels() || self.view == View::Original {
                 self.view = View::Values;
             }
             self.tex_dirty = true;
@@ -274,7 +288,9 @@ impl App {
             self.highlight = None;
             self.recipe_scroll = 0;
             self.recipe_cursor = None;
-            self.view = View::Colours;
+            if !self.view.is_levels() {
+                self.view = View::Colours;
+            }
             self.tex_dirty = true;
         }
         y += 46.0;
@@ -517,7 +533,7 @@ impl App {
         if self.overlay_segments > 0 {
             ui.hud("overlay");
         }
-        if !peeking && self.view != View::Colours {
+        if !peeking && !self.view.is_levels() {
             if let Some(p) = &self.picked {
                 let c = vec2(ir.x + p.pos.x * ir.w, ir.y + p.pos.y * ir.h);
                 if area.contains(c) {
@@ -536,7 +552,7 @@ impl App {
             let n = (ui.input.mouse - ir.point()) / ir.size();
             let px = ((n.x * iw) as u32).min(iw as u32 - 1);
             let py = ((n.y * ih) as u32).min(ih as u32 - 1);
-            if self.view == View::Colours {
+            if self.view.is_levels() {
                 if let Some(c) = &self.colours {
                     let lvl = c.index[(py * iw as u32 + px) as usize] as usize;
                     self.highlight = if self.highlight == Some(lvl) { None } else { Some(lvl) };
@@ -753,19 +769,21 @@ impl App {
                     ui.hud("value_tip");
                 }
             }
-            View::Colours => {
+            View::Colours | View::Mixes => {
                 let Some(c) = &self.colours else { return };
-                ui.text("Colours", x, r.y + 34.0, 14.0, MUTED);
+                let mixes = self.view == View::Mixes;
+                let shown = if mixes { self.mix_colours() } else { c.srgb.clone() };
+                ui.text(if mixes { "Mixes" } else { "Colours" }, x, r.y + 34.0, 14.0, MUTED);
                 let n = c.srgb.len();
                 let bw = ((r.w - 90.0) / n as f32).min(64.0);
                 let mut clicked = None;
                 for i in 0..n {
                     let br = Rect::new(bx + i as f32 * bw, r.y + 10.0, bw - 4.0, 38.0);
-                    swatch(br, c.srgb[i]);
+                    swatch(br, shown[i]);
                     if self.highlight == Some(i) {
                         rrect_lines(Rect::new(br.x - 2.0, br.y - 2.0, br.w + 4.0, br.h + 4.0), 5.0, ACCENT);
                     }
-                    let tc = if c.lab[i][0] > 55.0 { BLACK } else { WHITE };
+                    let tc = if srgb8_to_lab(shown[i])[0] > 55.0 { BLACK } else { WHITE };
                     if bw > 22.0 {
                         ui.text(&format!("{}", i + 1), br.x + 5.0, br.y + 16.0, 13.0, tc);
                     }
@@ -1022,7 +1040,9 @@ impl App {
         if let Some(i) = keys.moved {
             self.recipe_cursor = Some(i);
             self.highlight = Some(i);
-            self.view = View::Colours;
+            if !self.view.is_levels() {
+                self.view = View::Colours;
+            }
             self.tex_dirty = true;
             self.recipe_scroll = ui::scroll_to_show(i, self.recipe_scroll, visible);
         } else if keys.enter {
@@ -1076,7 +1096,9 @@ impl App {
         if let Some(i) = clicked {
             self.highlight = if self.highlight == Some(i) { None } else { Some(i) };
             self.recipe_cursor = Some(i);
-            self.view = View::Colours;
+            if !self.view.is_levels() {
+                self.view = View::Colours;
+            }
             self.tex_dirty = true;
         }
         self.draw_tip(ui, tip);
@@ -1086,7 +1108,7 @@ impl App {
     /// the y below it. In the Colour levels view, a selected colour level is shown instead.
     fn picked_section(&mut self, ui: &mut Ui, x: f32, y: f32, bw: f32) -> f32 {
         let tap = if Self::compact() { "Tap" } else { "Click" };
-        if self.view == View::Colours {
+        if self.view.is_levels() {
             if let (Some(i), Some(c), Some(m)) = (self.highlight, &self.colours, &self.mixer) {
                 ui.header(&format!("COLOUR LEVEL {}  ({:.0}% of the picture)", i + 1, c.share[i] * 100.0), x, y);
                 ui.hud("picked");
@@ -1135,7 +1157,7 @@ impl App {
             ui.text("mix", x + 60.0, y + 58.0, 11.0, MUTED);
             y + picked_h(lines)
         } else {
-            let hint = if self.view == View::Colours {
+            let hint = if self.view.is_levels() {
                 format!("{tap} the picture to pick out one colour level.")
             } else {
                 format!("{tap} anywhere on the picture to get its recipe.")

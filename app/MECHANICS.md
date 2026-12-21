@@ -22,7 +22,7 @@ in `mechanics.json`.
 | Zoom the picture | mouse wheel over the picture: x1.18 per notch about the pointer; "+" / "-" in the bottom right corner of the picture area: x1.25; the percentage between them shows the whole picture; 100% to 800%. Along an axis where the zoomed picture still fits, it stays centred. A new picture or a crop starts at 100% | request: UX review, 13 December 2026; factors estimated |
 | Move a zoomed picture | drag on it (a drag picks no spot) | request: UX review, 13 December 2026 |
 | Original while held | "Hold: Original (O)" (compact layout: "Original") in the top right corner of the picture area, the O key or Space (no text field, menu or dialog open): the original picture over the study, no clicked-spot ring; not offered in the Original view nor in `--view` screenshots | request: UX review, 13 December 2026 |
-| Select a colour level | left click on the picture or a recipe row (Colour levels view) fades the other levels; the panel shows that level's recipe in place of the clicked spot's (desktop and compact), and the clicked spot's ring is hidden | estimated; desktop card: request: UX review, 13 December 2026 |
+| Select a colour level | left click on the picture or a recipe row (Colour levels and Palette mixes views) fades the other levels; the panel shows that level's recipe in place of the clicked spot's (desktop and compact), and the clicked spot's ring is hidden | estimated; desktop card: request: UX review, 13 December 2026 |
 | Crop | "Crop..." then drag: outside the frame = new frame, inside = move, corner handle (12 px) = resize; "Apply crop", "Undo crop". Desktop: a bar at the bottom of the picture area with "Full" (the whole picture in the chosen shape), "Apply crop" and "Cancel" | request; bar: request: UX review, 13 December 2026 |
 | Crop shapes | Free, 1:1, 4:5, 3:4, 2:3, 5:4, 4:3, 3:2, 16:9 | estimated |
 | Scroll lists | mouse wheel, 1 row per notch (library: 2 rows), drag the list (one row per row height dragged), or the scroll bar beside the paint list, the colour library and the recipe list | estimated |
@@ -42,7 +42,7 @@ in `mechanics.json`.
 | What | Value | Source |
 |---|---|---|
 | Working copy longest side | 1400 px (bigger pictures are scaled down for display and analysis; crops use the full original) | estimated |
-| Views | Original, Greyscale, Value levels, Colour levels, Contours | request |
+| Views | Original, Greyscale, Value levels, Colour levels, Contours, Palette mixes: the colour levels, each in the colour its recipe mixes from the chosen palette (a level without a recipe yet keeps its own colour; greyed out with no palette); it follows palette, method and mixing changes and otherwise behaves like Colour levels | request; Palette mixes: request, 21 December 2026 |
 | Value levels | default 5, range 2 to 10 | request (number chosen by artist); default estimated |
 | Value banding | L* (CIE lightness) between the 0.5% and 99.5% percentiles split in equal steps; shown as evenly spaced greys black to white | estimated |
 | Value scale percentages | share of the picture's area (pixels of the working copy) in each value level; they add up to 100%; caption beside the boxes, pop-up on hover | estimated |

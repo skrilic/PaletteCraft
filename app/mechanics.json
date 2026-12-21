@@ -170,8 +170,8 @@
     {
       "name": "views",
       "group": "image",
-      "value": "Original, Greyscale, Value levels, Colour levels, Contours",
-      "source": "request"
+      "value": "Original, Greyscale, Value levels, Colour levels, Contours, Palette mixes (each colour level in its recipe's mixed colour from the chosen palette)",
+      "source": "request; Palette mixes: request, 21 December 2026"
     },
     {
       "name": "value levels default",

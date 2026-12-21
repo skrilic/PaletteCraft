@@ -93,7 +93,9 @@ python3 -m http.server -d target/web 8080     # serve it locally
   before the picture and left out when `clean_canvas` (`--view` screenshots);
   `peek_original` shows `orig_tex` while the button, O or Space is held. While cropping
   on the desktop a bar floats on the canvas (`canvas_crop_full`, `canvas_crop_apply`,
-  `canvas_crop_cancel`). The keys 1 and 2 (`Input::screen_key`) switch screens in
+  `canvas_crop_cancel`). `View::Mixes` ("Palette mixes") draws the colour levels in their
+  recipes' colours (`App::mix_colours`; redrawn when they change, `shown_mixes`);
+  `View::is_levels` covers it and `Colours` wherever a level is clicked or shown. The keys 1 and 2 (`Input::screen_key`) switch screens in
   `App::frame`, only when no text field, menu or dialog has the keyboard.
   The desktop Painting screen's side panels fold into rails (`PANEL_RAIL`; buttons
   `left_panel_fold` / `right_panel_fold`, rails `left_panel_open` / `right_panel_open`):

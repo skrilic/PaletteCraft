@@ -38,6 +38,12 @@ impl App {
             self.contours = Some(imgproc::contours(&img.analysis, w, h, self.contour_detail));
             self.tex_dirty = true;
         }
+        // the Palette mixes view follows the recipes: each one as it is found, all of them
+        // when the palette or the way of mixing changes
+        let mixes = if self.view == View::Mixes { self.mix_colours() } else { Vec::new() };
+        if mixes != self.shown_mixes {
+            self.tex_dirty = true;
+        }
         if self.tex_dirty {
             self.tex_dirty = false;
             self.display_rgba = match self.view {
@@ -59,8 +65,10 @@ impl App {
                     let c = self.colours.as_ref().unwrap();
                     imgproc::render_levels(&c.index, &c.srgb, self.highlight)
                 }
+                View::Mixes => imgproc::render_levels(&self.colours.as_ref().unwrap().index, &mixes, self.highlight),
                 View::Contours => imgproc::render_contours(self.contours.as_deref().unwrap_or(&[])),
             };
+            self.shown_mixes = mixes;
             if self.contours_on_top && self.view != View::Contours {
                 if let Some(e) = &self.contours {
                     imgproc::overlay_contours(&mut self.display_rgba, e);
@@ -107,6 +115,13 @@ impl App {
         let srgb = imgproc::sample_avg(&img.work, px, py, 2);
         let recipe = self.mixer.as_ref().and_then(|m| m.find(srgb8_to_lab(srgb), self.max_paints as usize, self.allow_lighten));
         self.picked = Some(Picked { pos: n, srgb, recipe });
+    }
+
+    /// Colour of each colour level as the palette mixes it (its recipe's colour); a level
+    /// whose recipe is not found yet, or that has none, keeps its own colour.
+    pub fn mix_colours(&self) -> Vec<[u8; 3]> {
+        let Some(c) = &self.colours else { return Vec::new() };
+        (0..c.srgb.len()).map(|i| self.recipes.get(i).and_then(|r| r.as_ref()).map_or(c.srgb[i], |r| r.srgb)).collect()
     }
 
     pub fn recipes_done(&self) -> bool {

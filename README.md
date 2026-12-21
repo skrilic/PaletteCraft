@@ -29,8 +29,9 @@ for every colour, made from the paints in your own palettes.
   between the web app and the desktop app.
 - **Media** – watercolor, acrylic or oil. Watercolor lightens with water over paper;
   acrylic and oil lighten with white paint.
-- **Picture views** – original, greyscale, value levels (2–10), colour levels (2–24) and
-  contours: a line drawing of the picture's edges with adjustable detail, which can also
+- **Picture views** – original, greyscale, value levels (2–10), colour levels (2–24),
+  palette mixes (the colour levels as your palette mixes them, so you see the picture
+  painted with those paints) and contours: a line drawing of the picture's edges with adjustable detail, which can also
   be drawn on top of any other view.
 - **Zoom and compare** – zoom the picture with the mouse wheel or *+* / *-* (up to 800%)
   and drag it around; hold *Hold: Original* (or O or Space) to see the original picture

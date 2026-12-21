@@ -176,6 +176,24 @@ impl SelfTest {
             }
         })));
 
+        // Palette mixes: the colour levels in the colours their recipes mix from the palette.
+        q.push_back(Click("view_mixes"));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let mut shown: Vec<[u8; 3]> = app.display_rgba.chunks(4).map(|p| [p[0], p[1], p[2]]).collect();
+            shown.sort();
+            shown.dedup();
+            let mut mixes: Vec<[u8; 3]> = app.recipes.iter().flatten().map(|rc| rc.srgb).collect();
+            mixes.sort();
+            mixes.dedup();
+            let mut levels = app.colours.as_ref().map(|c| c.srgb.clone()).unwrap_or_default();
+            levels.sort();
+            let ok = app.view == View::Mixes && !mixes.is_empty() && shown == mixes && mixes != levels && ui.hud.contains("level_strip");
+            res(r, "view_mixes", ok, format!("Palette mixes shows the picture in the {} colours the recipes mix ({} colours on screen)", mixes.len(), shown.len()));
+        })));
+        q.push_back(Click("view_colours"));
+        q.push_back(Wait(1));
+
         // Mixing model: recipes are spectral by default; switch to RGB and back.
         q.push_back(Check(Box::new(|app, _ui, r| {
             let model = app.mixer.as_ref().map(|m| m.model);
