@@ -116,8 +116,13 @@ pub struct LoadedImage {
     pub name: String,
     pub original: RgbImage,
     pub crop: Option<(u32, u32, u32, u32)>,
+    /// Working copy of the (cropped) original, as it is: "Hold: Original" shows it.
+    pub plain: RgbImage,
+    /// `plain`, adjusted for painting when `adjusted` says so: everything is studied in it.
     pub work: RgbImage,
     pub analysis: Analysis,
+    /// Medium and detail step `work` is adjusted for, if it is.
+    pub adjusted: Option<(Medium, i32)>,
 }
 
 
@@ -141,6 +146,13 @@ pub struct App {
     pub screen: Screen,
     pub medium: Medium,
     pub palette_idx: Option<usize>,
+    /// "Adjust for <medium>": the picture is prepared for painting in the chosen medium
+    /// (`adjust::apply`), with detail step `adjust_detail`.
+    pub adjust: bool,
+    pub adjust_detail: i32,
+    /// A mouse button or finger is down this frame: the picture follows the Detail slider
+    /// when it is let go (each step takes a few hundred ms in the browser).
+    pointer_held: bool,
 
     pub edit_palette: Option<usize>,
     pub edit_paint: Option<usize>,
@@ -276,6 +288,9 @@ impl App {
             screen: Screen::Painting,
             medium: Medium::Watercolor,
             palette_idx: None,
+            adjust: false,
+            adjust_detail: crate::adjust::preset(Medium::Watercolor).detail,
+            pointer_held: false,
             edit_palette: None,
             edit_paint: None,
             hex_edit: String::new(),
@@ -409,6 +424,7 @@ impl App {
 
     pub fn frame(&mut self, ui: &mut Ui) {
         clear_background(BG);
+        self.pointer_held = ui.input.down;
         self.update_derived();
         let about_was_open = self.about_open;
         let dialog_was_open = self.dialog.is_some();

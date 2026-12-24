@@ -314,6 +314,10 @@ impl App {
         };
         let rows: Vec<(&str, String)> = vec![
             ("Picture", format!("{size_note}{crop_note}")),
+            ("Adjusted", match img.adjusted {
+                Some((m, d)) => format!("for {}, detail {d} of {}", m.label().to_lowercase(), crate::adjust::DETAIL_MAX),
+                None => "no (as it was taken)".to_string(),
+            }),
             ("Paint", pal.medium.label().to_string()),
             ("Palette", format!("{} ({} paints)", pal.name, pal.paints.len())),
             ("Value levels", values.lightness.len().to_string()),

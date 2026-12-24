@@ -1359,6 +1359,66 @@ impl SelfTest {
             res(r, "peek_original_released", ok, "letting go shows the study again; the clicked spot stayed".into());
         })));
 
+        // "Adjust for acrylic": the picture prepared for painting (values within the medium's
+        // range), its detail in steps, following the medium; the clicked spot stays, "Hold:
+        // Original" shows the picture as it was, also in the Original view.
+        let pal_before = std::rc::Rc::new(std::cell::Cell::new(None));
+        let pb0 = pal_before.clone();
+        q.push_back(Check(Box::new(move |app, ui, r| {
+            pb0.set(app.palette_idx);
+            let ok = !app.adjust && !ui.rects.contains_key("adjust_detail") && app.img.as_ref().is_some_and(|i| i.adjusted.is_none());
+            res(r, "adjust_off_at_start", ok, "the picture starts as it was taken, without a Detail slider".into());
+        })));
+        q.push_back(Click("adjust_picture"));
+        q.push_back(Wait(2));
+        let s5 = spot.clone();
+        q.push_back(Check(Box::new(move |app, ui, r| {
+            let p = crate::adjust::preset(Medium::Acrylic);
+            let img = app.img.as_ref().unwrap();
+            let (lo, hi) = (img.analysis.l_min, img.analysis.l_max);
+            let ok = app.adjust
+                && img.adjusted == Some((Medium::Acrylic, p.detail))
+                && img.work != img.plain
+                && lo >= p.dark - 1.0
+                && hi <= p.light + 1.0
+                && ui.rects.contains_key("adjust_detail")
+                && app.view == View::Values
+                && app.picked.as_ref().map(|q| q.pos) == s5.get();
+            res(r, "adjust_on", ok, format!("\"Adjust for acrylic\" fitted the values into L* {lo:.1}..{hi:.1} (acrylic: {:.0}..{:.0}), detail {}; the view and clicked spot stayed", p.dark, p.light, p.detail));
+        })));
+        q.push_back(SliderTo("adjust_detail", 0.0));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            let ok = app.adjust_detail == crate::adjust::DETAIL_MIN && app.img.as_ref().is_some_and(|i| i.adjusted == Some((Medium::Acrylic, crate::adjust::DETAIL_MIN)));
+            res(r, "adjust_detail", ok, format!("the Detail slider went to step {} (broad shapes) and the picture followed", app.adjust_detail));
+        })));
+        q.push_back(Click("medium_2"));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, _ui, r| {
+            let p = crate::adjust::preset(Medium::Oil);
+            let img = app.img.as_ref().unwrap();
+            let ok = img.adjusted == Some((Medium::Oil, crate::adjust::DETAIL_MIN)) && img.analysis.l_min >= p.dark - 1.0;
+            res(r, "adjust_medium", ok, format!("switching to oil adjusted the picture for oil (darkest L* {:.1}), keeping the detail step", img.analysis.l_min));
+        })));
+        q.push_back(Click("medium_1"));
+        q.push_back(Click("view_original"));
+        q.push_back(Wait(2));
+        q.push_back(Hold("original_peek", 3));
+        let pb1 = pal_before.clone();
+        q.push_back(Check(Box::new(move |app, _ui, r| {
+            let ok = app.peek_original && app.view == View::Original && app.medium == Medium::Acrylic && app.palette_idx == pb1.get();
+            res(r, "adjust_peek", ok, "in the Original view of an adjusted picture, \"Hold: Original\" shows it as it was".into());
+        })));
+        q.push_back(Wait(2));
+        q.push_back(Click("adjust_picture"));
+        q.push_back(Click("view_values"));
+        q.push_back(Wait(2));
+        q.push_back(Check(Box::new(|app, ui, r| {
+            let img = app.img.as_ref().unwrap();
+            let ok = !app.adjust && img.adjusted.is_none() && img.work == img.plain && !ui.rects.contains_key("adjust_detail");
+            res(r, "adjust_off", ok, "a second click gave back the picture as it was".into());
+        })));
+
         // Side panels fold into rails and open again; the picture takes the room.
         q.push_back(Check(Box::new(|app, ui, r| {
             let c = ui.rects.get("canvas").copied().unwrap_or_default();

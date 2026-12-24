@@ -1,6 +1,6 @@
 //! Recently opened pictures and the settings kept for each of them (`recent.json`).
 use super::App;
-use crate::imgproc;
+use crate::{adjust, imgproc};
 use crate::recent::{self, PictureSettings};
 use crate::ui::{Pick, Ui};
 use macroquad::prelude::*;
@@ -100,6 +100,8 @@ impl App {
             allow_lighten: self.allow_lighten,
             mix_model: self.mix_model,
             method: self.method,
+            adjust: self.adjust,
+            adjust_detail: self.adjust_detail,
             picked: self.picked.as_ref().map(|p| [p.pos.x, p.pos.y]),
         }
     }
@@ -125,12 +127,16 @@ impl App {
     /// Restores a picture's settings right after it was opened. Values out of range are
     /// clamped, and a crop that no longer fits the picture (file changed) is dropped.
     pub(super) fn apply_settings(&mut self, s: &PictureSettings) {
+        // the adjustment follows the medium set below (`update_derived`)
+        self.adjust = s.adjust;
+        let (lo, hi) = (adjust::DETAIL_MIN, adjust::DETAIL_MAX);
+        self.adjust_detail = if (lo..=hi).contains(&s.adjust_detail) { s.adjust_detail } else { adjust::preset(s.medium).detail };
+        let want = self.adjust.then_some((s.medium, self.adjust_detail));
         if let (Some(img), Some([x, y, w, h])) = (&mut self.img, s.crop) {
             let (ow, oh) = img.original.dimensions();
             if w >= 8 && h >= 8 && x.saturating_add(w) <= ow && y.saturating_add(h) <= oh {
                 img.crop = Some((x, y, w, h));
-                img.work = imgproc::fit_working(&imgproc::crop(&img.original, (x, y, w, h)));
-                img.analysis = imgproc::analyse(&img.work);
+                img.recrop(want);
             }
         }
         self.view = s.view;

@@ -23,6 +23,7 @@ cargo run -- --palettes --my-colours --screenshot x.png   # with sample colours 
 cargo run -- <image path>                     # open with a picture
 cargo run -- --screenshot x.png --window 390x780 --pane 2   # compact (phone) layout, pane 0-2
 cargo run -- --glaze --medium oil --screenshot x.png   # glazing recipes, oil paints
+cargo run -- --adjust --medium oil --view original --screenshot x.png   # Adjust for oil (--detail N: step 1-10)
 ./web/build.sh                                # web build (wasm32) into target/web/
 python3 -m http.server -d target/web 8080     # serve it locally
 ```
@@ -167,6 +168,21 @@ python3 -m http.server -d target/web 8080     # serve it locally
   `FULL_GLAZE_DE` of the masstone); `Recipe::glazes`
   holds them, `Mixer::stages` gives the colour after each layer, and `part_pieces` /
   `describe_lighten` word layered recipes (ASCII only: the PDF uses Helvetica).
+- `adjust.rs` – "Adjust for <medium>" (button `adjust_picture`, slider `adjust_detail`, in
+  the left panel's ADJUST section, `App::adjust_section`): one preset per `Medium` (`preset`:
+  the medium's darkest L* to the paper / white paint, shadows, highlights, contrast, default
+  detail step) applied by `apply(img, medium, detail)` to the working copy: a white balance
+  that keeps casts within `WB_TOLERANCE`, lightness split by self-guided filters (`guided`,
+  `box_mean`) into base, mid (clarity) and fine (texture) detail, tones on the base, detail
+  steps `DETAIL_MIN..=DETAIL_MAX`, chroma softened, gamut fit. `LoadedImage::plain` is the
+  working copy as taken ("Hold: Original" shows it, also in the Original view when
+  adjusted), `work` the adjusted one everything else uses, `adjusted` what it was adjusted
+  for; `LoadedImage::recrop` / `set_adjust` build them. `App::adjust` / `adjust_detail` are
+  in `PictureSettings`; `update_derived` adjusts again when `wanted_adjust()` differs (medium,
+  switch, detail), keeping zoom, view and clicked spot (`readjust`), but not while the
+  pointer is held (`pointer_held`: the Detail slider applies when let go; ~0.1 s a step on
+  the web). `colour::lin_to_srgb8` reads a threshold table (`u8_table`) that gives exactly
+  the formula's codes.
 - `fewer.rs` – "Fewer paints..." (button `fewer_paints` at the end of the palette strip,
   whose paints `strip_paint_<i>` open in the paint editor):
   `FewerPaints` looks for the fewest palette paints whose recipes for the colour levels

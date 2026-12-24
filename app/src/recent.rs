@@ -37,6 +37,12 @@ pub struct PictureSettings {
     /// Mix or glaze (pictures saved before it existed get the default, mix).
     #[serde(default)]
     pub method: Method,
+    /// "Adjust for <medium>" on, with this detail step (pictures saved before it existed:
+    /// off; detail 0 = the medium's own step).
+    #[serde(default)]
+    pub adjust: bool,
+    #[serde(default)]
+    pub adjust_detail: i32,
     /// Clicked spot, 0..1 across the (cropped) picture.
     pub picked: Option<[f32; 2]>,
 }
@@ -196,6 +202,8 @@ mod tests {
             allow_lighten: false,
             mix_model: MixModel::Rgb,
             method: Method::Glaze,
+            adjust: true,
+            adjust_detail: 3,
             picked: Some([0.25, 0.75]),
         }
     }

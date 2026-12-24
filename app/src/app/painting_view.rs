@@ -1,6 +1,7 @@
 //! Painting screen: picture controls on the left, canvas in the middle, paints and recipes on the right.
 
 use super::*;
+use crate::adjust;
 use crate::colour::srgb8_to_lab;
 use super::recipe_text::{recipe_fits, recipe_text, recipe_text_wrapped};
 use crate::grid::{LINE_COLOURS, draw_overlay};
@@ -222,6 +223,8 @@ impl App {
         }
         y += 20.0;
 
+        y = self.adjust_section(ui, x, y, bw);
+
         ui.header("VIEW", x, y);
         y += 10.0;
         let has_palette = self.current_palette().is_some();
@@ -359,6 +362,52 @@ impl App {
         y
     }
 
+    /// "ADJUST": the picture prepared for painting in the chosen medium, and its detail
+    /// step; returns the y where the section ends.
+    fn adjust_section(&mut self, ui: &mut Ui, x: f32, mut y: f32, bw: f32) -> f32 {
+        ui.header("ADJUST", x, y);
+        y += 10.0;
+        let medium = self.medium.label().to_lowercase();
+        let label = format!("Adjust for {medium}");
+        let has_img = self.img.is_some();
+        if ui.button_ex_enabled("adjust_picture", Rect::new(x, y, bw - 28.0, 30.0), &label, self.adjust, has_img) {
+            self.toggle_adjust();
+        }
+        let p = adjust::preset(self.medium);
+        let lightest = if self.medium.uses_water() { "the white paper" } else { "white paint" };
+        // phones have no O key, and their button reads "Original"
+        let peek = if Self::compact() { "Hold Original to see the picture as it was." } else { "Hold: Original (O) shows the picture as it was." };
+        ui.info_button("adjust_info", x + bw - 10.0, y + 15.0, || {
+            vec![
+                (format!("Prepares the picture to paint in {medium}:"), TEXT),
+                (format!("values fit its range: lightest = {lightest},"), MUTED),
+                (format!("darkest = its deepest mix (L* {:.0} of 100);", p.dark), MUTED),
+                ("shadows opened, highlights held, part of a".to_string(), MUTED),
+                ("colour cast taken away, colours no paint".to_string(), MUTED),
+                ("reaches softened, detail simplified in steps.".to_string(), MUTED),
+                ("The studies and recipes follow it.".to_string(), MUTED),
+                (peek.to_string(), MUTED),
+            ]
+        });
+        y += 36.0;
+        // with no picture there is nothing for the slider to change
+        if self.adjust && has_img {
+            y += 10.0;
+            ui.text("Detail", x, y + 4.0, 15.0, TEXT);
+            let s = self.adjust_detail.to_string();
+            ui.text(&s, x + bw - ui.measure(&s, 16.0), y + 4.0, 16.0, ACCENT);
+            ui.hud("adjust_detail_label");
+            y += 10.0;
+            let (lo, hi) = (adjust::DETAIL_MIN, adjust::DETAIL_MAX);
+            ui.slider_int("adjust_detail", Rect::new(x - 6.0, y, bw + 12.0, 24.0), &mut self.adjust_detail, lo, hi);
+            y += 26.0;
+            let note = if self.adjust_detail == hi { "all of the picture's detail" } else { "1 = broad shapes, 10 = all detail" };
+            ui.text(note, x, y + 4.0, 13.0, MUTED);
+            y += 16.0;
+        }
+        y + 20.0
+    }
+
     fn fit_crop_aspect(&mut self) {
         let (ratio, Some(img), Some(sel)) = (CROP_ASPECTS[self.crop_aspect].1, &self.img, self.crop_sel) else { return };
         if ratio <= 0.0 {
@@ -453,7 +502,7 @@ impl App {
         }
         let (iw, ih) = (img.work.width() as f32, img.work.height() as f32);
         let base_ir = Self::fit_rect(area, iw, ih);
-        let orig_work = if self.peek_original && self.orig_tex.is_none() { Some(imgproc::rgba(&img.work)) } else { None };
+        let orig_work = if self.peek_original && self.orig_tex.is_none() { Some(imgproc::rgba(&img.plain)) } else { None };
         if let Some(rgba) = orig_work {
             let t = Texture2D::from_rgba8(iw as u16, ih as u16, &rgba);
             t.set_filter(FilterMode::Linear);
@@ -462,7 +511,8 @@ impl App {
 
         // HUD pills in canvas corners (drawn after image, hit-tested first so clicks don't pick spots).
         let show_hud = !self.clean_canvas;
-        let show_peek = show_hud && self.view != View::Original;
+        // an adjusted picture is compared with the original in the Original view too
+        let show_peek = show_hud && (self.view != View::Original || img.adjusted.is_some());
         let peek_w = if Self::compact() { 76.0 } else { 128.0 };
         let peek_r = Rect::new(area.x + area.w - peek_w - 10.0, area.y + 10.0, peek_w, 28.0);
         let zoom_bar = Rect::new(area.x + area.w - 122.0, area.y + area.h - 38.0, 112.0, 28.0);

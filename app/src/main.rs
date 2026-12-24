@@ -4,6 +4,7 @@
 // Release builds on Windows open no console window next to the app.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod adjust;
 mod app;
 mod colour;
 mod fewer;
@@ -47,6 +48,8 @@ struct Args {
     medium: Option<palette::Medium>,
     /// Screenshots: a few colours in the artist's own library, the first open in the editor.
     my_colours: bool,
+    /// "Adjust for <medium>" on, with this detail step (0: the medium's own).
+    adjust: Option<i32>,
 }
 
 impl Args {
@@ -60,6 +63,8 @@ impl Args {
                 "--palettes" => a.palettes = true,
                 "--glaze" => a.glaze = true,
                 "--my-colours" => a.my_colours = true,
+                "--adjust" => a.adjust = Some(0),
+                "--detail" => a.adjust = it.next().and_then(|v| v.parse().ok()),
                 "--medium" => {
                     a.medium = it.next().and_then(|v| palette::Medium::ALL.into_iter().find(|m| m.label().eq_ignore_ascii_case(&v)))
                 }
@@ -153,6 +158,12 @@ async fn run(args: Args) {
     }
     if let Some(m) = args.medium {
         app.select_medium(m);
+    }
+    if let Some(d) = args.adjust {
+        app.toggle_adjust();
+        if d > 0 {
+            app.adjust_detail = d.clamp(adjust::DETAIL_MIN, adjust::DETAIL_MAX);
+        }
     }
     if args.screenshot.is_some() {
         app.screen = app::Screen::Painting;

@@ -35,12 +35,63 @@ pub fn srgb8_to_lin(c: [u8; 3]) -> [f32; 3] {
     [l[c[0] as usize], l[c[1] as usize], l[c[2] as usize]]
 }
 
+/// One linear channel to 0..255 by the formula (rounded, clamped).
+fn lin_to_u8_exact(c: f32) -> u8 {
+    (lin_to_srgb(c) * 255.0 + 0.5) as u8
+}
+
+/// Buckets of `u8_table`: the linear range 0..1 in equal steps, fine enough that a bucket
+/// holds at most one code's threshold even in the darks.
+const U8_BUCKETS: usize = 4096;
+
+/// `thresholds[k - 1]`: the smallest linear value that `lin_to_u8_exact` takes to `k` or
+/// more; `start[i]`: the code at the lower end of bucket `i`.
+struct U8Table {
+    thresholds: [f32; 255],
+    start: [u8; U8_BUCKETS],
+}
+
+fn u8_table() -> &'static U8Table {
+    static TABLE: OnceLock<U8Table> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut thresholds = [0.0f32; 255];
+        for (k, t) in thresholds.iter_mut().enumerate() {
+            // bisection on the bits of positive floats, which sort like the floats
+            let (mut lo, mut hi) = (0u32, 1.0f32.to_bits());
+            while lo < hi {
+                let mid = lo + (hi - lo) / 2;
+                if lin_to_u8_exact(f32::from_bits(mid)) as usize > k {
+                    hi = mid;
+                } else {
+                    lo = mid + 1;
+                }
+            }
+            *t = f32::from_bits(lo);
+        }
+        let mut start = [0u8; U8_BUCKETS];
+        for (i, s) in start.iter_mut().enumerate() {
+            let c = i as f32 / U8_BUCKETS as f32;
+            *s = thresholds.iter().filter(|&&t| t <= c).count() as u8;
+        }
+        U8Table { thresholds, start }
+    })
+}
+
+/// Same as `lin_to_u8_exact`, from the table: no power function per channel.
+#[inline]
+fn lin_to_u8(t: &U8Table, c: f32) -> u8 {
+    // NaN and values below 0 land in bucket 0 and pass no threshold, as in the formula
+    let i = ((c * U8_BUCKETS as f32) as usize).min(U8_BUCKETS - 1);
+    let mut k = t.start[i] as usize;
+    while k < 255 && c >= t.thresholds[k] {
+        k += 1;
+    }
+    k as u8
+}
+
 pub fn lin_to_srgb8(c: [f32; 3]) -> [u8; 3] {
-    [
-        (lin_to_srgb(c[0]) * 255.0 + 0.5) as u8,
-        (lin_to_srgb(c[1]) * 255.0 + 0.5) as u8,
-        (lin_to_srgb(c[2]) * 255.0 + 0.5) as u8,
-    ]
+    let t = u8_table();
+    [lin_to_u8(t, c[0]), lin_to_u8(t, c[1]), lin_to_u8(t, c[2])]
 }
 
 #[inline]
@@ -63,6 +114,26 @@ pub fn lin_to_lab(c: [f32; 3]) -> [f32; 3] {
 
 pub fn srgb8_to_lab(c: [u8; 3]) -> [f32; 3] {
     lin_to_lab(srgb8_to_lin(c))
+}
+
+#[inline]
+fn lab_f_inv(f: f32) -> f32 {
+    let t = f * f * f;
+    if t > 0.008_856 { t } else { (f - 16.0 / 116.0) / 7.787 }
+}
+
+/// CIE L*a*b* to linear sRGB (D65), the inverse of `lin_to_lab`; out-of-gamut colours give
+/// values outside 0..1.
+pub fn lab_to_lin(lab: [f32; 3]) -> [f32; 3] {
+    let fy = (lab[0] + 16.0) / 116.0;
+    let x = lab_f_inv(fy + lab[1] / 500.0) * 0.950_47;
+    let y = lab_f_inv(fy);
+    let z = lab_f_inv(fy - lab[2] / 200.0) * 1.088_83;
+    [
+        3.240_454_2 * x - 1.537_138_5 * y - 0.498_531_4 * z,
+        -0.969_266 * x + 1.876_010_8 * y + 0.041_556 * z,
+        0.055_643_4 * x - 0.204_025_9 * y + 1.057_225_2 * z,
+    ]
 }
 
 /// Neutral grey with the given lightness L* (0..100).
@@ -158,7 +229,36 @@ pub fn hsl_to_srgb8(hsl: [f32; 3]) -> [u8; 3] {
 
 #[cfg(test)]
 mod tests {
-    use super::{hsl_to_srgb8, srgb8_to_hsl};
+    use super::{hsl_to_srgb8, lab_to_lin, lin_to_srgb8, lin_to_u8, lin_to_u8_exact, srgb8_to_hsl, srgb8_to_lab, u8_table};
+
+    #[test]
+    fn table_gives_the_formula_s_codes() {
+        let t = u8_table();
+        let check = |c: f32| assert_eq!(lin_to_u8(t, c), lin_to_u8_exact(c), "linear {c} ({:#x})", c.to_bits());
+        let n = 400_000;
+        for i in 0..=n {
+            check(-0.01 + 1.02 * i as f32 / n as f32);
+        }
+        // around every threshold, a few floats either side
+        for &th in &t.thresholds {
+            for d in -4i32..=4 {
+                check(f32::from_bits((th.to_bits() as i32 + d) as u32));
+            }
+        }
+        for c in [f32::NAN, -1.0, 0.0, 1.0, 2.0, f32::INFINITY, f32::NEG_INFINITY] {
+            check(c);
+        }
+    }
+
+    #[test]
+    fn lab_round_trip() {
+        for c in [[140, 32, 52], [35, 110, 195], [240, 210, 40], [128, 128, 128], [0, 0, 0], [255, 255, 255], [3, 2, 9]] {
+            let back = lin_to_srgb8(lab_to_lin(srgb8_to_lab(c)));
+            for k in 0..3 {
+                assert!((c[k] as i32 - back[k] as i32).abs() <= 1, "c={c:?} back={back:?}");
+            }
+        }
+    }
 
     #[test]
     fn hsl_round_trip() {

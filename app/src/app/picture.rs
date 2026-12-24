@@ -1,18 +1,52 @@
 //! The open picture: opening it (file, dialog, dropped or chosen bytes), closing it and
 //! cropping it.
 use super::{App, LoadedImage};
-use crate::imgproc;
+use crate::palette::Medium;
+use crate::{adjust, imgproc};
 use image::RgbImage;
 use macroquad::prelude::*;
+
+impl LoadedImage {
+    pub fn new(name: String, original: RgbImage, adjust: Option<(Medium, i32)>) -> Self {
+        let plain = imgproc::fit_working(&original);
+        let (work, analysis) = Self::adjusted_copy(&plain, adjust);
+        LoadedImage { name, original, crop: None, plain, work, analysis, adjusted: adjust }
+    }
+
+    /// A new working copy after the crop changed, adjusted for `adjust`.
+    pub fn recrop(&mut self, adjust: Option<(Medium, i32)>) {
+        self.plain = match self.crop {
+            Some(r) => imgproc::fit_working(&imgproc::crop(&self.original, r)),
+            None => imgproc::fit_working(&self.original),
+        };
+        (self.work, self.analysis) = Self::adjusted_copy(&self.plain, adjust);
+        self.adjusted = adjust;
+    }
+
+    /// The working copy adjusted for `a` (or as it is) and its analysis, unless it already is.
+    pub fn set_adjust(&mut self, a: Option<(Medium, i32)>) {
+        if self.adjusted != a {
+            (self.work, self.analysis) = Self::adjusted_copy(&self.plain, a);
+            self.adjusted = a;
+        }
+    }
+
+    fn adjusted_copy(plain: &RgbImage, a: Option<(Medium, i32)>) -> (RgbImage, imgproc::Analysis) {
+        let work = match a {
+            Some((m, d)) => adjust::apply(plain, m, d),
+            None => plain.clone(),
+        };
+        let analysis = imgproc::analyse(&work);
+        (work, analysis)
+    }
+}
 
 impl App {
     pub fn set_image(&mut self, name: String, img: RgbImage) {
         // keep the settings of the picture being closed
         self.remember_settings();
         self.picture_path = None;
-        let work = imgproc::fit_working(&img);
-        let analysis = imgproc::analyse(&work);
-        self.img = Some(LoadedImage { name, original: img, crop: None, work, analysis });
+        self.img = Some(LoadedImage::new(name, img, self.wanted_adjust()));
         self.cropping = false;
         self.crop_tex = None;
         self.orig_tex = None;
@@ -37,6 +71,34 @@ impl App {
         self.say(format!("Closed \"{name}\""));
     }
 
+    /// Medium and detail step the picture is to be adjusted for, if "Adjust for ..." is on.
+    pub fn wanted_adjust(&self) -> Option<(Medium, i32)> {
+        self.adjust.then_some((self.medium, self.adjust_detail))
+    }
+
+    /// "Adjust for <medium>" switched on or off (on: the medium's own detail step).
+    pub fn toggle_adjust(&mut self) {
+        self.adjust = !self.adjust;
+        if self.adjust {
+            self.adjust_detail = adjust::preset(self.medium).detail;
+        }
+    }
+
+    /// The picture adjusted again after the medium, the detail step or the switch changed
+    /// (`update_derived`). Unlike a new picture or crop, zoom, view and clicked spot stay.
+    pub(super) fn readjust(&mut self) {
+        let want = self.wanted_adjust();
+        let Some(img) = &mut self.img else { return };
+        img.set_adjust(want);
+        self.values = None;
+        self.colours = None;
+        self.contours = None;
+        self.tex_dirty = true;
+        self.highlight = None;
+        self.recipes.clear();
+        self.recipe_cursor = None;
+    }
+
     pub(super) fn image_changed(&mut self) {
         self.values = None;
         self.colours = None;
@@ -53,6 +115,7 @@ impl App {
 
     pub(super) fn apply_crop(&mut self) {
         let Some(sel) = self.crop_sel else { return };
+        let want = self.wanted_adjust();
         let Some(img) = &mut self.img else { return };
         let (w, h) = img.original.dimensions();
         let x = (sel.x * w as f32).round().clamp(0.0, w as f32 - 1.0) as u32;
@@ -64,8 +127,7 @@ impl App {
             return;
         }
         img.crop = Some((x, y, cw, ch));
-        img.work = imgproc::fit_working(&imgproc::crop(&img.original, (x, y, cw, ch)));
-        img.analysis = imgproc::analyse(&img.work);
+        img.recrop(want);
         self.cropping = false;
         self.orig_tex = None;
         self.image_changed();
@@ -73,10 +135,10 @@ impl App {
     }
 
     pub(super) fn reset_crop(&mut self) {
+        let want = self.wanted_adjust();
         let Some(img) = &mut self.img else { return };
         img.crop = None;
-        img.work = imgproc::fit_working(&img.original);
-        img.analysis = imgproc::analyse(&img.work);
+        img.recrop(want);
         self.cropping = false;
         self.orig_tex = None;
         self.image_changed();

@@ -3,6 +3,19 @@
 What changed in each version of PaletteCraft (called Painting Colour Assistant up to
 version 0.3.2). The newest version is at the top.
 
+## Unreleased
+
+- **Adjust the picture for your medium.** *Adjust for watercolor* (or acrylic, or oil), a
+  new button under *Crop* (on phones under *Adjust*), prepares the picture to paint from,
+  like a photo editor's preset with automatic tones. The picture's darkest and lightest
+  values move into the range the medium paints. In watercolor that is the white paper down to
+  the deepest wash; oil reaches darker than acrylic. Shadows are opened, highlights held,
+  part of a colour cast taken away (the colour of the light stays) and colours no paint
+  reaches softened. A *Detail* slider simplifies the picture in 10 steps, from broad shapes
+  to all of its detail; each medium starts on its own step. The value and colour studies,
+  recipes and PDF use the adjusted picture, and *Hold: Original* shows the picture as it
+  was, now also in the *Original* view. Each picture remembers the setting.
+
 ## 0.10.1 – 22 December 2026
 
 - **Fewer paints: update the palette itself.** Besides *Use N paints*, which makes a new

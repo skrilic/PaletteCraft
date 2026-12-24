@@ -42,7 +42,7 @@
     {
       "name": "settings per picture",
       "group": "controls",
-      "value": "crop, view, value and colour levels, contours, overlay, paint type, palette, paints per mix, lightening, clicked spot",
+      "value": "crop, view, value and colour levels, contours, overlay, paint type, palette, paints per mix, lightening, Adjust for <medium> and its detail step, clicked spot",
       "source": "request"
     },
     {
@@ -88,7 +88,7 @@
     {
       "name": "original while held",
       "group": "controls",
-      "value": "Hold: Original button, O or Space",
+      "value": "Hold: Original button, O or Space; also in the Original view of an adjusted picture",
       "source": "request: UX review, 13 December 2026"
     },
     {
@@ -282,6 +282,229 @@
       "name": "contour lines on top default",
       "group": "image",
       "value": false,
+      "estimated": true
+    },
+    {
+      "name": "adjust for medium",
+      "group": "adjust",
+      "value": "button Adjust for <medium>, one preset per medium; studies, recipes and PDF use the adjusted picture",
+      "source": "request: 24 December 2026"
+    },
+    {
+      "name": "adjust detail steps",
+      "group": "adjust",
+      "value": "1 (broad shapes) to 10 (all detail), applied when the slider is let go",
+      "source": "request: 24 December 2026"
+    },
+    {
+      "name": "watercolor darkest",
+      "group": "adjust",
+      "value": 22.0,
+      "unit": "L*",
+      "estimated": true
+    },
+    {
+      "name": "acrylic darkest",
+      "group": "adjust",
+      "value": 16.0,
+      "unit": "L*",
+      "estimated": true
+    },
+    {
+      "name": "oil darkest",
+      "group": "adjust",
+      "value": 10.0,
+      "unit": "L*",
+      "estimated": true
+    },
+    {
+      "name": "watercolor lightest",
+      "group": "adjust",
+      "value": "paper (247, 244, 236)",
+      "estimated": true
+    },
+    {
+      "name": "acrylic and oil lightest",
+      "group": "adjust",
+      "value": "white paint (246, 246, 242)",
+      "estimated": true
+    },
+    {
+      "name": "tone percentiles",
+      "group": "adjust",
+      "value": [
+        0.5,
+        99.5
+      ],
+      "unit": "%",
+      "estimated": true
+    },
+    {
+      "name": "exposure pull",
+      "group": "adjust",
+      "value": 0.2,
+      "estimated": true
+    },
+    {
+      "name": "exposure gamma range",
+      "group": "adjust",
+      "value": [
+        0.8,
+        1.25
+      ],
+      "estimated": true
+    },
+    {
+      "name": "shadows peak scale",
+      "group": "adjust",
+      "value": 0.6,
+      "estimated": true
+    },
+    {
+      "name": "shadows",
+      "group": "adjust",
+      "value": {
+        "watercolor": 0.2,
+        "acrylic": 0.15,
+        "oil": 0.1
+      },
+      "estimated": true
+    },
+    {
+      "name": "highlights",
+      "group": "adjust",
+      "value": {
+        "watercolor": 0.2,
+        "acrylic": 0.15,
+        "oil": 0.15
+      },
+      "estimated": true
+    },
+    {
+      "name": "contrast",
+      "group": "adjust",
+      "value": {
+        "watercolor": 0.0,
+        "acrylic": 0.1,
+        "oil": 0.2
+      },
+      "estimated": true
+    },
+    {
+      "name": "detail default",
+      "group": "adjust",
+      "value": {
+        "watercolor": 4,
+        "acrylic": 6,
+        "oil": 7
+      },
+      "estimated": true
+    },
+    {
+      "name": "clarity base radius",
+      "group": "adjust",
+      "value": 2,
+      "unit": "% of long side",
+      "estimated": true
+    },
+    {
+      "name": "clarity base edge",
+      "group": "adjust",
+      "value": 10,
+      "unit": "L*",
+      "estimated": true
+    },
+    {
+      "name": "clarity base coarse radius",
+      "group": "adjust",
+      "value": 7,
+      "unit": "px",
+      "note": "the base filter works on a copy shrunk until its radius is about this (fast guided filter)",
+      "estimated": true
+    },
+    {
+      "name": "clarity kept at step 1",
+      "group": "adjust",
+      "value": 0.5,
+      "estimated": true
+    },
+    {
+      "name": "texture radius",
+      "group": "adjust",
+      "value": [
+        1,
+        8
+      ],
+      "unit": "px at 1400 px",
+      "estimated": true
+    },
+    {
+      "name": "texture edge",
+      "group": "adjust",
+      "value": [
+        2,
+        12
+      ],
+      "unit": "L*",
+      "estimated": true
+    },
+    {
+      "name": "white balance neutral chroma",
+      "group": "adjust",
+      "value": 12,
+      "estimated": true
+    },
+    {
+      "name": "white balance lightness",
+      "group": "adjust",
+      "value": [
+        60,
+        97
+      ],
+      "unit": "L*",
+      "estimated": true
+    },
+    {
+      "name": "white balance tolerance",
+      "group": "adjust",
+      "value": 4,
+      "estimated": true
+    },
+    {
+      "name": "white balance strength",
+      "group": "adjust",
+      "value": 0.5,
+      "estimated": true
+    },
+    {
+      "name": "white balance max",
+      "group": "adjust",
+      "value": 4,
+      "estimated": true
+    },
+    {
+      "name": "white balance min share",
+      "group": "adjust",
+      "value": 2,
+      "unit": "%",
+      "estimated": true
+    },
+    {
+      "name": "chroma knee",
+      "group": "adjust",
+      "value": 55,
+      "estimated": true
+    },
+    {
+      "name": "chroma max",
+      "group": "adjust",
+      "value": 85,
+      "estimated": true
+    },
+    {
+      "name": "dehaze",
+      "group": "adjust",
+      "value": "none (aerial perspective kept)",
       "estimated": true
     },
     {

@@ -22,6 +22,18 @@ impl App {
                 p.recipe = m.find(srgb8_to_lab(p.srgb), self.max_paints as usize, self.allow_lighten);
             }
         }
+        // "Adjust for <medium>": switched, another medium or, once the slider is let go,
+        // another detail step
+        let want = self.wanted_adjust();
+        let have = self.img.as_ref().map(|i| i.adjusted);
+        let sliding = self.pointer_held && matches!((have, want), (Some(Some((hm, _))), Some((wm, _))) if hm == wm);
+        if have.is_some_and(|h| h != want) && !sliding {
+            self.readjust();
+            // the clicked spot stays; its colour and recipe come from the adjusted picture
+            if let Some(pos) = self.picked.as_ref().map(|p| p.pos) {
+                self.pick_sample(pos);
+            }
+        }
         let Some(img) = &self.img else { return };
         if self.values.is_none() {
             self.values = Some(imgproc::value_levels(&img.analysis, self.value_levels as usize));
@@ -108,6 +120,11 @@ impl App {
     /// Pick the colour at a spot of the picture (0..1 coordinates) and find its recipe.
     pub fn pick_at(&mut self, n: Vec2) {
         self.update_derived();
+        self.pick_sample(n);
+    }
+
+    /// The clicked spot's colour and recipe from the picture as it is now.
+    fn pick_sample(&mut self, n: Vec2) {
         let Some(img) = &self.img else { return };
         let (iw, ih) = img.work.dimensions();
         let px = ((n.x * iw as f32) as u32).min(iw - 1);

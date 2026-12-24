@@ -406,7 +406,7 @@
       "step": "dialog_ok"
     },
     {
-      "detail": "Fewer paints... opens its dialog: Looking for the fewest paints of \"Acrylic 1\" that mix the 10 colour levels of this picture as well as all of them.",
+      "detail": "Fewer paints... opens its dialog: 6 of the 9 paints mix the 10 colour levels of this picture as well as all of them:",
       "passed": true,
       "step": "fewer_paints_open"
     },
@@ -489,6 +489,36 @@
       "detail": "letting go shows the study again; the clicked spot stayed",
       "passed": true,
       "step": "peek_original_released"
+    },
+    {
+      "detail": "the picture starts as it was taken, without a Detail slider",
+      "passed": true,
+      "step": "adjust_off_at_start"
+    },
+    {
+      "detail": "\"Adjust for acrylic\" fitted the values into L* 16.0..96.7 (acrylic: 16..97), detail 6; the view and clicked spot stayed",
+      "passed": true,
+      "step": "adjust_on"
+    },
+    {
+      "detail": "the Detail slider went to step 1 (broad shapes) and the picture followed",
+      "passed": true,
+      "step": "adjust_detail"
+    },
+    {
+      "detail": "switching to oil adjusted the picture for oil (darkest L* 10.0), keeping the detail step",
+      "passed": true,
+      "step": "adjust_medium"
+    },
+    {
+      "detail": "in the Original view of an adjusted picture, \"Hold: Original\" shows it as it was",
+      "passed": true,
+      "step": "adjust_peek"
+    },
+    {
+      "detail": "a second click gave back the picture as it was",
+      "passed": true,
+      "step": "adjust_off"
     },
     {
       "detail": "at 1400 px wide both side panels start open; the picture area is 720 px wide",

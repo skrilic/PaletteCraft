@@ -14,14 +14,14 @@ in `mechanics.json`.
 | Close a picture | "Close" beside the picture's name (compact layout: in place of "Sample" while a picture is open); back to "No picture yet", the picture's settings stay in the recent list | request: "there is not Close the image possibility" |
 | Recently opened | arrow button beside "Open picture..." lists recent pictures, newest first (file name and last two folders, "not found" if missing), each with a × that removes it and its settings (the menu stays open), then "Clear recent list"; every picture opened from a file is added | request |
 | Recent list length | 10 pictures in the menu; settings kept for the last 100 pictures | estimated |
-| Settings per picture | crop, view, value levels, colour levels, contour detail, lines on top, overlay (kind, grid cells, diagonals, mirroring, line colour and strength), paint type, palette (by name; first palette of that paint type if it is gone), paints per mix, lightening, mixing model, clicked spot; restored whenever that picture is opened again from a file. New pictures start with the current settings and no crop | request |
+| Settings per picture | crop, view, value levels, colour levels, contour detail, lines on top, overlay (kind, grid cells, diagonals, mirroring, line colour and strength), paint type, palette (by name; first palette of that paint type if it is gone), paints per mix, lightening, mixing model, mix or glaze, Adjust for <medium> and its detail step, clicked spot; restored whenever that picture is opened again from a file. New pictures start with the current settings and no crop | request |
 | Settings saved | after every finished change (no mouse button held) and when another picture is opened; "Clear recent list" forgets the settings too | estimated |
 | Recent list saved | JSON next to the palettes (`PaletteCraft/recent.json`); `--screenshot` / `--self-test` never read or write it | estimated |
 | Buttons, list rows, menus | react on release (tap); a press that moves more than 10 px before release is a drag, not a tap (so dragging a list on a touch screen does not press what is under the finger). Sliders and the crop frame react on press | estimated |
 | Pick a colour | click or tap on the picture (Original / Greyscale / Value views) gives a recipe for a 5x5 px average; on a zoomed picture, of the spot under the pointer | estimated |
 | Zoom the picture | mouse wheel over the picture: x1.18 per notch about the pointer; "+" / "-" in the bottom right corner of the picture area: x1.25; the percentage between them shows the whole picture; 100% to 800%. Along an axis where the zoomed picture still fits, it stays centred. A new picture or a crop starts at 100% | request: UX review, 13 December 2026; factors estimated |
 | Move a zoomed picture | drag on it (a drag picks no spot) | request: UX review, 13 December 2026 |
-| Original while held | "Hold: Original (O)" (compact layout: "Original") in the top right corner of the picture area, the O key or Space (no text field, menu or dialog open): the original picture over the study, no clicked-spot ring; not offered in the Original view nor in `--view` screenshots | request: UX review, 13 December 2026 |
+| Original while held | "Hold: Original (O)" (compact layout: "Original") in the top right corner of the picture area, the O key or Space (no text field, menu or dialog open): the original picture over the study, no clicked-spot ring; not offered in the Original view unless the picture is adjusted (it then shows the picture as it was) nor in `--view` screenshots | request: UX review, 13 December 2026 |
 | Select a colour level | left click on the picture or a recipe row (Colour levels and Palette mixes views) fades the other levels; the panel shows that level's recipe in place of the clicked spot's (desktop and compact), and the clicked spot's ring is hidden | estimated; desktop card: request: UX review, 13 December 2026 |
 | Crop | "Crop..." then drag: outside the frame = new frame, inside = move, corner handle (12 px) = resize; "Apply crop", "Undo crop". Desktop: a bar at the bottom of the picture area with "Full" (the whole picture in the chosen shape), "Apply crop" and "Cancel" | request; bar: request: UX review, 13 December 2026 |
 | Crop shapes | Free, 1:1, 4:5, 3:4, 2:3, 5:4, 4:3, 3:2, 16:9 | estimated |
@@ -57,6 +57,32 @@ in `mechanics.json`.
 | Contour line thickening | longest side / 900 px on each side (1 px for the 1400 px working copy) | estimated |
 | Contours view | graphite lines (46, 46, 52) on paper (247, 244, 236) | estimated |
 | Lines on top | contour lines over any other view: dark on light areas, light on dark areas | estimated |
+
+## Adjust for the medium
+
+One preset per paint medium, like a photo editor's preset with automatic tones: the button
+"Adjust for <medium>" (Painting, left panel "ADJUST"; compact layout: the Adjust pane)
+prepares the picture to paint from. The studies, recipes and PDF use the adjusted picture;
+"Hold: Original" shows it as it was. Source of the feature: request, 24 December 2026
+(one Lightroom-style preset per medium, without leaving the app; detail in steps). All
+values below are estimated.
+
+| What | Value | Source |
+|---|---|---|
+| Button | "Adjust for watercolor / acrylic / oil" toggles; it follows the chosen paint type (another medium adjusts the picture again); greyed out with no picture; (i) beside it explains it | request: 24 December 2026 |
+| Detail | slider under the button while it is on and a picture is open, steps 1 (broad shapes) to 10 (all of the picture's detail); turning the button on sets the medium's own step; the picture follows when the slider is let go | request: 24 December 2026 ("at least the level of detail should be in steps"); steps estimated |
+| Order | white balance, then lightness split into base / mid detail / fine detail (guided filters), tones on the base, detail added back, chroma softened, back to sRGB (out-of-gamut colours lose chroma at the same lightness and hue) | estimated |
+| Values (blacks, whites) | the base lightness between its 0.5% and 99.5% percentiles is mapped onto the medium's range: watercolor L* 22 to the paper (247, 244, 236, L* 96.2); acrylic L* 16 and oil L* 10 to white paint (246, 246, 242, L* 96.8) | estimated |
+| Exposure | gamma that moves the median lightness 20% of the way to the middle of the range, gamma 0.8 to 1.25 (a dark picture stays fairly dark) | estimated |
+| Shadows, highlights | lift of 0.6 x shadows x 65.88 t^2 (1 - t)^5 (peak at t = 2/7), drop of the same shape mirrored for highlights (peak at 5/7); t = 0 and t = 1 stay. Watercolor 0.2 / 0.2, acrylic 0.15 / 0.15, oil 0.1 / 0.15 | estimated |
+| Contrast | mid-tone S-curve, t + c (smoothstep(t) - t): watercolor 0, acrylic 0.1, oil 0.2 | estimated |
+| Detail default | watercolor 4, acrylic 6, oil 7 | estimated |
+| Clarity (mid detail) | lightness minus a guided-filter base (radius 2% of the long side, keeps edges of L* 10 and more; worked out on a copy shrunk until the radius is about 7 px, the fast guided filter, and applied at full size); kept 100% at step 10 down to 50% at step 1; scaled with the value range (0.5 to 1.5 x) | estimated |
+| Texture (fine detail) | below step 10 a guided filter smooths L*, a* and b*: radius 1 px (step 9) to 8 px (step 1) at a 1400 px long side, keeping edges of L* 2 to 12 | estimated |
+| White balance | from light near-neutral pixels (L* 60 to 97, chroma below 12; at least 2% of the picture): only the part of their average cast beyond 4 in a* or b* counts as a cast, corrected by half, at most 4; less in darker colours (black stays black). A smaller tint is taken as the colour of the light and kept; a strong cast (chroma 12 or more) is not seen as one | estimated |
+| Vibrance | chroma up to 55 stays; above it softened towards 85 (tanh) | estimated |
+| Dehaze | none: haze in the distance is aerial perspective a painter keeps | estimated |
+| Saved | per picture (on, detail step) in the recent list; also carried to the next picture like the other settings | estimated |
 
 ## Kubelka-Munk mixing
 
@@ -180,7 +206,7 @@ one paint stack exactly like one film of the summed thickness (unit test).
 | Button | "Export PDF..." at the right of the top bar; asks for the file name and folder (system save dialog), adds ".pdf" if missing | request |
 | Default file name | "<picture name> - reference.pdf" | estimated |
 | Page size | A4 portrait (595 x 842 pt), 42 pt margins, footer with picture name, date and page number | estimated |
-| Page 1 | original picture (cropped if a crop is applied) and the settings, including the mixing model | request |
+| Page 1 | original picture (cropped if a crop is applied; adjusted if *Adjust for <medium>* is on, with a row "Adjusted" saying for what and the detail step) and the settings, including the mixing model | request |
 | Page 2 | value levels picture with the value scale and percentages, contour drawing at the same size | request |
 | Page 3 | chosen palette: paints, pigment codes, transparency, tinting strength, 1:1 mixing chart and lightening steps | request |
 | Page 4+ | colour levels picture beside the Palette mixes picture (same size, captioned "PICTURE - COLOUR LEVELS" and "MIX - PALETTE MIXES") and a recipe for every level, with the chosen paints per mix (1, 2 or 3), plus the clicked spot | request |

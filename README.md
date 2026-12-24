@@ -33,6 +33,13 @@ for every colour, made from the paints in your own palettes.
   palette mixes (the colour levels as your palette mixes them, so you see the picture
   painted with those paints) and contours: a line drawing of the picture's edges with adjustable detail, which can also
   be drawn on top of any other view.
+- **Adjust for the medium** – *Adjust for watercolor* (acrylic, oil) prepares the picture
+  to paint from, like one photo editor preset per medium. Its values move into the range
+  the medium reaches (watercolor: the white paper down to the deepest wash; oil darker than
+  acrylic). Shadows are opened and highlights held, part of a colour cast is taken away
+  (the colour of the light stays), and colours no paint reaches are softened. A *Detail*
+  slider simplifies it in 10 steps, from broad shapes to all detail. The studies, recipes
+  and PDF use the adjusted picture; *Hold: Original* shows it as it was.
 - **Zoom and compare** – zoom the picture with the mouse wheel or *+* / *-* (up to 800%)
   and drag it around; hold *Hold: Original* (or O or Space) to see the original picture
   over a study.
@@ -43,7 +50,7 @@ for every colour, made from the paints in your own palettes.
 - **Recently opened** – the arrow beside *Open picture...* lists the last 10 pictures,
   so you can go back to an earlier painting in one click. Each picture remembers its own
   settings (crop, views, levels, overlay, paint type and palette, paints per mix, mixing
-  model, mix or glaze, clicked spot), which come back whenever you open it again. The × beside a picture removes it
+  model, mix or glaze, adjustment, clicked spot), which come back whenever you open it again. The × beside a picture removes it
   from the list, with its settings. The app starts with the settings you used last, so a
   new picture begins with them.
 - **Mixing recipes** – every colour level gets a recipe such as
