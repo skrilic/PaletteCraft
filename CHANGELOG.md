@@ -3,7 +3,7 @@
 What changed in each version of PaletteCraft (called Painting Colour Assistant up to
 version 0.3.2). The newest version is at the top.
 
-## Unreleased
+## 0.11.0 – 24 December 2026
 
 - **Adjust the picture for your medium.** *Adjust for watercolor* (or acrylic, or oil), a
   new button under *Crop* (on phones under *Adjust*), prepares the picture to paint from,
